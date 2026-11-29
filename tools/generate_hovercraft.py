@@ -38,23 +38,28 @@ def pair(parts, lo, hi, material, rotation=None):
 
 
 def skin(parts, stations, bottom, top, material, pitch=1.25, mirrored=False):
-    """Skin a set of transverse stations with contiguous, narrow sections."""
-    add = pair if mirrored else lambda p, a, b, c: p.append(part(a, b, c))
+    profile(parts, [(*station, bottom, top) for station in stations], material, pitch, mirrored)
+
+
+def profile(parts, stations, material, pitch=1.25, mirrored=False):
+    """Skin transverse stations whose width and height can both taper."""
     strips = []
-    for (z0, x0, x1), (z1, y0, y1) in zip(stations, stations[1:]):
+    for (z0, *shape0), (z1, *shape1) in zip(stations, stations[1:]):
         count = max(1, math.ceil((z1 - z0) / pitch))
         for index in range(count):
             t = (index + .5) / count
             start = round(z0 + index * (z1 - z0) / count, 4)
             end = round(z0 + (index + 1) * (z1 - z0) / count, 4)
-            left = round(x0 + (y0 - x0) * t, 4)
-            right = round(x1 + (y1 - x1) * t, 4)
-            if strips and strips[-1][0:2] == (left, right) and strips[-1][3] == start:
-                strips[-1] = (left, right, strips[-1][2], end)
+            shape = tuple(round(a + (b - a) * t, 4) for a, b in zip(shape0, shape1))
+            if strips and strips[-1][0] == shape and strips[-1][2] == start:
+                strips[-1] = (shape, strips[-1][1], end)
             else:
-                strips.append((left, right, start, end))
-    for left, right, start, end in strips:
-        add(parts, [left, bottom, start], [right, top, end], material)
+                strips.append((shape, start, end))
+    for (left, right, bottom, top), start, end in strips:
+        if mirrored:
+            pair(parts, [left, bottom, start], [right, top, end], material)
+        else:
+            parts.append(part([left, bottom, start], [right, top, end], material))
 
 
 def seat(parts, center_z, floor, trim):
@@ -80,58 +85,72 @@ def intake(parts, cx, cy, z, width, height, outward=1):
 
 def waverider():
     parts = []
-    skin(parts, [(-14,2.2,13.8),(-7,-1,17),(3,-2.5,18.5),(13,0,16),
-                 (20,3,13),(25,5.1,10.9),(32,7.65,8.35)], 6.2, 8.3, "charcoal")
-    skin(parts, [(10,1.6,14.4),(15,1.8,14.2),(19,3.1,12.9),(22,5.4,10.6)],
-         8.0, 10.2, "blue", .85)
-    skin(parts, [(15,4.2,11.8),(19,4.8,11.2),(24,5.75,10.25),(28,6.55,9.45),(32,7.65,8.35)],
-         8.16, 9.0, "red", .65)
-    skin(parts, [(19,5.2,10.8),(24,6.1,9.9),(29,7,9),(31.6,7.65,8.35)],
-         9.0, 9.27, "redLight", .8)
+    # Thin, red-edged swept wings on the lowest layer of the airframe.
     wing = [(-12.5,-16,-10),(-9,-15,-7),(-5,-11.8,-3.25),(1,-7.8,1),
             (6,-4.5,2.25),(10,-1,2.9)]
-    skin(parts, wing, 7.04, 7.93, "charcoal", .7, mirrored=True)
-    skin(parts, [(z, left, min(right, left+.63)) for z,left,right in wing],
-         7.05, 8.02, "red", .7, mirrored=True)
-    for xz in ((-12.9,-7.7),(-8.5,-2.7),(-5.0,2.0)):
-        x,z=xz
-        pair(parts,[x,7.94,z],[x+2.9,8.045,z+.29],"deck")
-    skin(parts,[(-12.8,0.2,4.55),(-8.8,-1.2,4.7),(-2,-1.2,4.8),
-                (3.5,-.5,4.75),(8,1.4,5.0),(11.4,3.15,5.05)],
-         8.15,10.32,"white",.95,mirrored=True)
-    skin(parts,[(-11.2,.5,4.36),(-8.4,-.48,4.62),(-2.4,-.45,4.46),
-                (1.8,.66,4.4),(4.4,2.18,4.28)],
-         10.2,13.02,"white",.8,mirrored=True)
-    pair(parts,[-.13,12.76,-6],[3.95,13.63,-1],"white")
-    pair(parts,[.34,10.24,4.48],[4.21,11.6,6.94],"charcoal")
-    pair(parts,[.49,10.72,6.93],[4.13,11.25,7.12],"gold")
-    pair(parts,[.36,9.25,-13.5],[4.46,12.15,-10.8],"charcoal")
+    skin(parts, wing, 7.38, 8.01, "charcoal", .7, mirrored=True)
+    skin(parts, [(z, left, min(right, left+.69)) for z,left,right in wing],
+         7.36, 8.08, "red", .7, mirrored=True)
+    for x,z in ((-12.9,-7.7),(-8.5,-2.7),(-5.0,2.0)):
+        pair(parts,[x,8.005,z],[x+2.9,8.13,z+.28],"deck")
+
+    profile(parts,[(-14,3.4,12.6,7.6,9.8),(-8,.1,15.9,6.3,10.7),
+                   (3,-1.9,17.9,6.15,10.9),(13,-.2,16.2,6.4,10.38),
+                   (20,3,13,7.2,9.75),(32,7.65,8.35,8.18,8.56)],"charcoal",.85)
+    profile(parts,[(13,3.0,13,8.55,10.73),(18,3.6,12.4,8.5,11.30),
+                   (22,4.55,11.45,8.38,10.35),(26,5.55,10.45,8.31,9.69),
+                   (32,7.67,8.33,8.43,8.84)],"red",.69)
+    profile(parts,[(16,4.72,11.28,10.45,11.15),(19,5.07,10.93,10.77,11.2),
+                   (22,5.55,10.45,10.20,10.48),(27,6.58,9.42,9.41,9.76),
+                   (31.7,7.67,8.33,8.86,8.97)],"redLight",.72)
+
+    # Faceted blue chest over a dark frame. The rim steps down toward the nose.
+    profile(parts,[(-5,4.2,11.8,10,12.3),(0,3.15,12.85,10,13.6),
+                   (6,2.45,13.55,9.95,15.24),(12,2.8,13.2,10.06,14.98),
+                   (16,3.35,12.65,9.9,13.57),(19,5.05,10.95,9.76,11.74)],"blue",.8)
+    profile(parts,[(1,5.22,10.78,12.8,13.8),(5.3,4.43,11.57,14.11,15.71),
+                   (10.6,4.0,12.0,14.28,15.52),(13.5,4.6,11.4,13.40,14.62),
+                   (16.4,5.82,10.18,12.62,13.47)],"blueLight",.8)
+    parts.append(part([5.44,14.98,7.1],[10.56,15.85,10.8],"navy",([8,15.38,8.95],"x",22.5)))
+    pair(parts,[3.19,11.08,14.2],[5.12,12.21,15.44],"gold",([4.2,11.63,14.8],"y",22.5))
+    pair(parts,[-.35,8.62,3.6],[2.8,11.97,12.5],"white",([1.25,10.2,7.9],"y",22.5))
+    pair(parts,[-.21,9.54,5.2],[.09,10.1,11.4],"silver",([1.25,10.2,7.9],"y",22.5))
+
+    # Folded white leg armor and engines form the upper layer above the wing.
+    legs=[(-14.2,.8,4.7,10.9,17.1),(-11.7,-1.27,5.1,10.45,19.15),
+          (-8.7,-1.78,5.24,10.8,19.48),(-4.2,-1.35,5.13,11.15,18.4),
+          (.5,-.35,5.01,11.4,16.8),(4.45,1.58,4.77,11.78,14.2)]
+    profile(parts,legs,"white",.8,mirrored=True)
+    profile(parts,[(z,lo+.7,hi-.6,y1-.4,y1+.62) for z,lo,hi,_,y1 in legs],
+            "white",.87,mirrored=True)
+    pair(parts,[.67,12.0,2.55],[4.48,16.25,5.72],"charcoal",([2.61,13.8,4.19],"x",-22.5))
+    pair(parts,[1.52,12.19,4.1],[3.85,14.68,6.45],"deck")
+    profile(parts,[(-10.7,-1.6,-.92,13.64,16.43),(-8.4,-1.96,-1.25,13.3,17.26),
+                   (-5.8,-1.72,-.96,13.45,17.2),(-3.9,-1.45,-.84,13.97,16.41)],
+            "silver",.9,mirrored=True)
+    pair(parts,[-1.98,14.07,-8.41],[-1.60,14.55,-6.65],"deck")
+    pair(parts,[-1.86,14.67,-6.20],[-1.52,15.24,-4.87],"blueLight")
+    pair(parts,[.19,11.48,-14.3],[4.35,15.87,-12.6],"charcoal")
+    pair(parts,[.52,15.58,-14.3],[4.25,17.72,-12.3],"red",([2.4,16.3,-13.3],"x",22.5))
+    pair(parts,[.60,16.64,-13.74],[4.1,17.95,-12.82],"redLight")
     for x in (2.4,13.6):
-        intake(parts,x,10.66,-13.52,3.0,1.7,-1)
-        parts.append(part([x-1.25,10.6,-13.77],[x+1.25,10.91,-13.51],"thruster"))
-    pair(parts,[.07,10.75,-13],[.67,16.45,-7.3],"charcoal",([.37,10.8,-11],"z",22.5))
-    pair(parts,[.04,16.35,-13],[.69,16.89,-7.25],"redLight",([.37,10.8,-11],"z",22.5))
-    # Port-side equipment stays outside the pilot's sightline.
+        intake(parts,x,13.91,-14.31,3.4,2.2,-1)
+        parts.append(part([x-1.12,13.74,-14.56],[x+1.12,14.12,-14.31],"thruster"))
+    pair(parts,[.05,16.1,-13.3],[.89,21.95,-8.19],"charcoal",([.46,16.17,-11.2],"z",22.5))
+    pair(parts,[.065,21.53,-13.12],[.87,22.05,-8.49],"redLight",([.46,16.17,-11.2],"z",22.5))
+
+    # The offset rifle rides on a dark articulated frame over the chest.
     parts.extend([
-        part([.9,10.48,7],[2.44,12.05,17.8],"charcoal"),
-        part([1.26,10.92,17.8],[1.88,11.55,25.35],"metal"),
-        part([1.16,10.81,24.9],[1.99,11.66,25.65],"charcoal"),
-        part([1.1,12.01,9.4],[1.88,12.53,11.1],"blue"),
-        part([2.16,9.88,10.1],[13.84,10.67,14.7],"blue"),
-        part([4.05,10.65,13.09],[11.95,11.39,15.82],"blueLight"),
+        part([3.45,13.12,-2.75],[5.9,17.23,4.17],"deck",([4.75,15.14,.65],"x",22.5)),
+        part([2.93,15.21,3.13],[5.58,17.72,16.9],"charcoal"),
+        part([3.16,17.5,4.65],[5.38,18.43,11.0],"deck"),
+        part([3.35,16.86,16.7],[5.18,17.94,20.0],"charcoal"),
+        part([3.75,17.09,19.79],[4.63,17.88,28.42],"metal"),
+        part([3.61,17.03,27.97],[4.76,17.95,28.69],"charcoal"),
+        part([3.39,18.27,7.04],[4.41,19.13,8.46],"black"),
+        part([3.71,18.47,8.4],[4.1,18.98,8.55],"thruster"),
+        part([2.86,16.35,9.62],[3.02,16.62,13.59],"gold"),
     ])
-    # Continuous low fuselage in place of the open pilot recess.
-    skin(parts, [(-8,5.35,10.65),(-4,4.5,11.5),(1,3.85,12.15),(6,3.1,12.9),
-                 (10,2.15,13.85),(15,2.7,13.3),(20,4.85,11.15),(22,6.6,9.4)],
-         9.5,11.32,"blue",.95)
-    skin(parts, [(-4,5.8,10.2),(0,5.2,10.8),(5,4.4,11.6),
-                 (11,3.75,12.25),(14,4.75,11.25),(16,6.1,9.9)],
-         11.25,12.04,"blueLight",.85)
-    parts.append(part([5.2,11.90,5.0],[10.8,12.36,10.2],"navy",([8,12.05,7.6],"x",22.5)))
-    pair(parts,[2.45,10.43,15.10],[4.05,11.05,16.2],"gold",([3.25,10.74,15.65],"y",22.5))
-    pair(parts,[-.8,8.95,4.1],[2.25,9.82,12.6],"white",([.72,9.39,8.35],"y",22.5))
-    pair(parts,[.42,10.05,-13.76],[3.95,11.70,-12.58],"red")
-    pair(parts,[.15,10.23,-13.89],[3.95,11.03,-13.65],"redLight")
     return parts
 
 
@@ -183,109 +202,87 @@ def barrel(parts, cx, cy, r, start, end, material):
 
 def dendrobium():
     parts=[]
-    skin(parts,[(-16,2,14),(-12,-.9,16.9),(-3,-3.7,19.7),(8,-3.1,19.1),
-                (14,-.7,16.7),(18,3.7,12.3)],6.02,9.1,"deck",1.0)
-    skin(parts,[(-13,-2,18),(-7,-3.3,19.3),(0,-3.5,19.5),(9,-2.1,18.1),
-                (16,.4,15.6)],8.92,11.43,"charcoal",1.15)
-    # Each binder is a single swept shell. Its inboard shoulder sits high,
-    # while the leading edge drops toward the outer tip.
-    binder=[(-14,-9.8,5.05),(-10,-13.7,5.5),(-4,-15.75,5.7),
-            (7,-15.85,5.8),(14,-14.15,5.9),(18,-10.75,5.8),(20,-6.9,4.7)]
-    skin(parts,binder,13.15,17.02,"white",.83,mirrored=True)
-    skin(parts,[(z,lo+.75,hi-.45) for z,lo,hi in binder],16.91,17.72,"white",.85,mirrored=True)
-    skin(parts,[(z,lo+.5,hi-.15) for z,lo,hi in binder[1:-1]],12.35,13.25,"alloy",.95,mirrored=True)
-    # Canted front faces and inset dark missile doors under the white lip.
-    for x0,x1,z,y in ((-14.05,-9.8,16.35,13.48),(-9.8,-4.77,19.4,14.0),
-                       (-4.77,.39,21.03,14.47),(.39,5.6,21.17,14.75)):
-        origin=[(x0+x1)/2,y,z]
-        rotation=(origin,"x",-22.5)
-        pair(parts,[x0-.12,y-1.62,z-2.7],[x1+.12,y+1.72,z+.20],"alloy",rotation)
-        pair(parts,[x0+.14,y-1.52,z+.19],[x1-.14,y+1.40,z+.44],"navy",rotation)
-        pair(parts,[x0+.14,y-1.52,z+.42],[x1-.14,y-.94,z+.53],"deck",rotation)
-        for x in (x0+.35,(x0+x1)/2,x1-.35):
-            pair(parts,[x-.14,y-1.31,z+.43],[x+.14,y+1.31,z+.56],"silver",rotation)
-        for x in (x0+.82,x0+1.32,x0+1.82):
-            for dy in (-.52,.02):
-                pair(parts,[x,y+dy,z+.44],[x+.21,y+dy+.26,z+.56],"gold",rotation)
-        pair(parts,[x0-.12,y+1.24,z-2.6],[x1+.12,y+1.87,z+.56],"white",rotation)
-    skin(parts,[(-12,-8.11,5),(-9,-11.6,5.19),(-2,-13.27,5.48),
-                (6,-13.31,5.69),(12,-11.82,5.66),(17,-8.6,5.37)],
-         17.63,18.22,"white",.92,mirrored=True)
-    for x0,x1,z in ((-10.4,4.65,-8.55),(-12.32,4.95,.9),(-10.4,5.1,10.08)):
-        pair(parts,[x0,18.20,z],[x1,18.28,z+.21],"silver")
-    pair(parts,[2.72,17.96,-10.2],[5.62,19.09,16.0],"white",([4.1,17.96,2.6],"z",22.5))
-    pair(parts,[-8.8,17.32,-7.6],[-7.2,20.34,-2.0],"white",([-8.0,17.32,-4.7],"x",-22.5))
-    pair(parts,[-8.49,19.88,-7.23],[-7.51,20.55,-2.54],"silver",([-8.0,17.32,-4.7],"x",-22.5))
-    pair(parts,[-11.7,7.1,-16],[-3.9,10.7,-11.5],"charcoal")
-    for cx in (-7.7,23.7):
-        intake(parts,cx,8.95,-15.79,6.1,2.4,-1)
-        parts.append(part([cx-2.07,8.63,-16],[cx+2.07,9.1,-15.79],"thruster"))
-    # Beveled white load-bearing armor joins the binders to the centerline
-    # behind the pilot. Gray seams sit below the white skin.
-    pair(parts,[-7.25,10.25,-8.35],[3.0,12.15,-1.25],"alloy")
-    pair(parts,[-6.9,12.05,-8.12],[2.35,13.63,-1.82],"white")
-    pair(parts,[-6.55,13.5,-7.88],[1.76,14.15,-3.14],"silver",
-         ([-2.395,13.51,-5.51],"z",-22.5))
-    pair(parts,[-2.8,11.86,-4.9],[.54,13.85,.56],"deck")
-    pair(parts,[-2.43,13.61,-4.45],[.16,14.42,-.38],"white")
-    pair(parts,[-6.15,10.7,10.9],[-1.27,12.5,17.9],"alloy")
-    pair(parts,[-4.45,11.28,13.19],[-.82,12.52,18.30],"white")
-    pair(parts,[-1.62,9.41,14.8],[1.01,10.96,19.26],"white")
+    # Deep center spine behind the pilot. From the front it sits below
+    # the containers and leaves both the seat and the round unit visible.
+    profile(parts,[(-16,2.2,13.8,5.7,15.3),(-10,-.35,16.35,5.4,18.9),
+                   (-3,-1.6,17.6,5.45,18.0),(2.8,1.1,14.9,5.99,15.2),
+                   (5.2,3,13,6.65,10.65)],"charcoal",1.0)
+    profile(parts,[(-5,2.3,13.7,5.3,8.75),(5,2.55,13.45,5.0,9.16),
+                   (12,3.5,12.5,5.2,8.4),(16,5.6,10.4,6.1,8.73)],"deck",.85)
+
+    # Raised white containers with faceted fronts and a lowered outer section.
+    # Each half leaves a dark seam between its inner and outer armor.
+    inner=[(-13.8,-7.35,5.36,20,25.08),(-10.0,-8.6,5.1,19.8,26.25),
+           (1,-8.83,5.25,19.6,26.55),(9.5,-8.9,4.85,19.7,26.92),
+           (12.9,-8.03,4.1,19.95,26.0),(15.1,-6.91,3.62,21.28,25.02)]
+    outer=[(-11.5,-11.04,-8.1,19.65,23.23),(-6.8,-14.65,-8.55,18.35,25.14),
+           (2.6,-15.95,-9.03,18.12,24.97),(8.1,-15.3,-9.1,18.44,24.55),
+           (11.97,-13.75,-8.7,19.1,23.75),(13.6,-11.26,-8.32,20.23,22.52)]
+    profile(parts,inner,"white",.75,mirrored=True)
+    profile(parts,outer,"white",.8,mirrored=True)
+    for shell in (inner,outer):
+        profile(parts,[(z,lo+.25,hi-.22,y0-1.25,y0+.11) for z,lo,hi,y0,_ in shell],
+                "alloy",.95,mirrored=True)
+        profile(parts,[(z,lo+.44,hi-.41,y1-.41,y1+.58) for z,lo,hi,_,y1 in shell],
+                "white",.93,mirrored=True)
+    pair(parts,[-9.14,18.45,-10.0],[-8.22,23.82,12.5],"deck")
+    pair(parts,[-8.75,21.7,12.3],[-8.24,24.85,13.76],"metal")
+    for x,z,y in ((-11.8,9.8,19.87),(-6.35,12.94,21.02),(-1.68,13.35,21.02)):
+        pair(parts,[x-1.32,y-1.2,z-.64],[x+1.32,y+.36,z+.9],"navy",
+             ([x,y,z],"x",-22.5))
+        for dx in (-.68,-.23,.23,.68):
+            pair(parts,[x+dx-.13,y-.77,z+.86],[x+dx+.13,y-.36,z+1.01],"gold",
+                 ([x,y,z],"x",-22.5))
+    pair(parts,[-8.20,26.23,-5.86],[-6.68,29.45,-1.66],"white",([-7.44,26.23,-3.76],"x",-22.5))
+    pair(parts,[-8.03,28.47,-5.66],[-6.84,29.64,-2.04],"silver",([-7.44,26.23,-3.76],"x",-22.5))
+
+    # Angled pylons support the containers on either side of the open saddle.
+    pair(parts,[-6.52,11.15,-10.66],[2.26,21.5,-1.26],"deck")
+    pair(parts,[-7.12,13.75,-7.14],[-2.9,21.1,4.7],"alloy",([-5.0,17.2,-1.15],"z",22.5))
+    pair(parts,[-6.49,14.74,-6.3],[-3.45,20.86,5.25],"white",([-4.97,17.8,-.53],"z",22.5))
+    pair(parts,[.25,10.82,-4.81],[4.42,17.82,1.9],"white",([2.65,13.95,-1.45],"x",-22.5))
+    pair(parts,[-5.35,9.44,2.76],[-1.48,15.62,11.43],"white",([-3.45,12.53,6.96],"x",22.5))
+    pair(parts,[-6.06,9.05,8.7],[-2.49,12.18,15.67],"alloy",([-4.23,10.6,12.2],"y",-22.5))
+
+    # The real Minecraft rider occupies this seat. The front rim and split
+    # white plates hide the legs without covering the head or torso.
+    seat(parts,8,8.10,"white")
+    pair(parts,[4.28,8.54,6.02],[5.2,10.18,11.3],"navy")
+    pair(parts,[3.68,7.61,8.04],[5.72,9.65,13.63],"white",([4.73,8.7,10.85],"y",22.5))
+    pair(parts,[4.83,7.49,11.91],[7.44,9.75,15.5],"white",([6.1,8.62,13.72],"x",22.5))
     parts.extend([
-        part([3.95,10.3,-10.5],[12.05,11.36,-6.5],"silver"),
-        part([5.21,11.31,-10.1],[10.79,12.56,-6.82],"white"),
-        part([6.16,12.44,-9.68],[9.84,13.02,-7.11],"navy"),
+        part([5.5,8.08,4.48],[10.5,13.08,5.64],"deck"),
+        part([6.0,11.18,4.4],[10.0,13.28,5.71],"blue"),
+        part([6.87,7.23,14.05],[9.13,9.2,15.6],"red"),
+        part([7.26,9.04,14.34],[8.74,9.33,15.47],"gold"),
     ])
-    # A long port-side cannon and an off-center cylindrical I-field unit.
-    barrel(parts,-9,8.1,2.5,-1.1,9.2,"alloy")
-    barrel(parts,-9,8.1,2.15,9.15,12.0,"silver")
-    barrel(parts,-9,8.1,1.52,11.95,27.65,"white")
-    barrel(parts,-9,8.1,1.85,26.95,29.58,"metal")
-    barrel(parts,-9,8.1,1.12,29.55,29.83,"black")
-    for z in (13.1,18.95,24.7):
-        barrel(parts,-9,8.1,1.62,z,z+.33,"silver")
-    barrel(parts,23.2,10.15,3.31,-3.0,12.0,"alloy")
-    barrel(parts,23.2,10.15,3.68,11.92,18.1,"white")
-    barrel(parts,23.2,10.15,4.15,17.75,19.96,"white")
-    barrel(parts,23.2,10.15,3.82,19.83,20.06,"silver")
-    barrel(parts,23.2,10.15,3.11,20.03,20.22,"navy")
-    barrel(parts,23.2,10.15,1.95,20.20,20.34,"charcoal")
-    barrel(parts,23.2,10.15,.65,20.31,20.43,"alloy")
-    for offset in (-1.6,0,1.6):
-        parts.append(part([23.08+offset,9.91,20.29],[23.32+offset,10.49,20.44],"silver"))
-    # Light underslung booster casings give the white upper hull a second tier.
-    for x in (-3.5,19.5):
-        barrel(parts,x,8.0,1.95,-13.15,-3.55,"white")
-        barrel(parts,x,8.0,1.64,-13.42,-12.85,"metal")
-        barrel(parts,x,8.0,1.00,-13.53,-13.40,"navy")
-        barrel(parts,x,8.0,.47,-13.58,-13.50,"thruster")
-    pair(parts,[-7.6,8.85,1.2],[2.85,11.96,11.7],"white")
-    pair(parts,[-6.6,7.97,3.1],[-4.6,9.25,13.4],"silver",([-5.6,8.9,8.25],"y",-22.5))
-    pair(parts,[-1.95,6.4,-10],[-.44,9.42,2.55],"white")
-    pair(parts,[.64,8.2,2],[3.12,11.45,12],"white")
-    pair(parts,[1.8,9.2,10],[4.35,11.31,14.84],"white")
-    parts.extend([
-        part([3.4,9.35,9.8],[12.6,11.38,15.8],"white"),
-        part([4.5,10.36,13.77],[11.5,11.55,16.58],"blue"),
-        part([6.57,9.9,16.15],[9.43,10.77,17.24],"red"),
-        part([6.7,11.39,15.6],[9.3,11.78,16.65],"navy"),
-        part([1.8,9.1,-7.7],[14.2,11.38,2.35],"alloy"),
-    ])
-    skin(parts,[(-11,4.7,11.3),(-5,3.2,12.8),(3,2.7,13.3),(9,3.0,13.0),
-                (13,4.5,11.5),(17,5.1,10.9)],10.6,12.64,"white",.88)
-    skin(parts,[(3,5.5,10.5),(8,4.9,11.1),(12,4.6,11.4),(15.3,5.65,10.35)],
-         12.20,13.45,"blue",.84)
-    pair(parts,[2.33,10.43,12.78],[6.52,12.74,16.85],"white",([4.42,11.58,14.81],"y",22.5))
-    parts.append(part([6.67,11.44,15.85],[9.33,12.27,17.14],"red"))
-    parts.append(part([7.02,12.20,14.66],[8.98,12.84,16.93],"gold"))
-    # The small central craft sits between the tall white binders.
-    skin(parts,[(13.9,4.6,11.4),(16.9,4.9,11.1),(19.8,5.1,10.9),(22,6.5,9.5)],
-         11.5,13.45,"white",.9)
-    skin(parts,[(14.7,5.8,10.2),(17.5,5.55,10.45),(20.6,6.18,9.82),(21.3,6.8,9.2)],
-         13.3,14.98,"blue",.8)
-    parts.append(part([6.88,13.52,19.36],[9.12,14.28,21.1],"navy",([8,13.9,20.1],"x",-22.5)))
-    parts.append(part([7.0,11.35,21.15],[9.0,12.03,22.43],"red"))
-    pair(parts,[5.32,12.85,19.96],[6.42,13.17,21.23],"gold",([5.9,13,20.59],"y",-22.5))
+
+    # Port cannon tip and center are shared with GroundHoverMounts.cannonMuzzle.
+    barrel(parts,-9.65,12.3,2.42,-3.1,8.93,"silver")
+    barrel(parts,-9.65,12.3,2.01,8.9,12.05,"white")
+    barrel(parts,-9.65,12.3,1.13,11.98,31.66,"white")
+    for z in (12.01,17.12,23.18,30.65):
+        barrel(parts,-9.65,12.3,1.28,z,z+.31,"silver")
+    barrel(parts,-9.65,12.3,1.27,31.23,31.91,"white")
+    barrel(parts,-9.65,12.3,.78,31.9,31.96,"black")
+
+    barrel(parts,23.2,12.1,3.5,-6.2,12.45,"alloy")
+    barrel(parts,23.2,12.1,4.35,8.12,15.86,"white")
+    barrel(parts,23.2,12.1,4.01,15.82,16.15,"silver")
+    barrel(parts,23.2,12.1,3.49,16.09,16.3,"navy")
+    barrel(parts,23.2,12.1,3.08,16.26,16.37,"deck")
+    for angle in (0,45,-45):
+        parts.append(part([19.96,11.98,16.33],[26.44,12.22,16.46],"metal",
+                          ([23.2,12.1,16.4],"z",angle)))
+    barrel(parts,23.2,12.1,.6,16.39,16.58,"silver")
+
+    for x in (-5.74,21.74):
+        barrel(parts,x,8.29,2.87,-14.46,-4.36,"white")
+        barrel(parts,x,8.29,2.45,-14.68,-13.87,"silver")
+        barrel(parts,x,8.29,1.68,-14.8,-14.62,"deck")
+        barrel(parts,x,8.29,.72,-14.85,-14.72,"thruster")
+    pair(parts,[-6.46,5.7,-13.5],[-3.68,8.37,-2.68],"white",([-5.06,6.83,-8.2],"x",22.5))
+    pair(parts,[-8.32,5.36,-11.7],[-5.9,7.28,-1.74],"silver",([-7.12,6.31,-6.7],"y",-22.5))
     return parts
 
 

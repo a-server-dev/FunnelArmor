@@ -30,16 +30,17 @@ import org.joml.Vector3f;
 /** Ground-limited mounts with separate seat and hover rendering. */
 final class GroundHoverMounts {
     enum Kind {
-        WAVERIDER("waverider_hull", .20, 1.95f, 1.73f, 3.35, 15, false),
-        DENDROBIUM("dendrobium_hull", .13, 2.70f, 1.89f, 4.8, 4, false),
-        BASE_JABBER("basejabber_hull", .20, 2.12f, 1.78f, 3.9, 9, true);
+        WAVERIDER("waverider_hull", .20, 1.95f, 1.90f, 3.35, 15, false, 0, .34),
+        DENDROBIUM("dendrobium_hull", .13, 2.70f, 2.35f, 4.8, 4, false, .34, .53),
+        BASE_JABBER("basejabber_hull", .20, 2.12f, 1.78f, 3.9, 9, true, 0, .24);
 
         final String model;
-        final double speed, approach, turn;
+        final double speed, approach, turn, seatHeight, hoverHeight;
         final float scale, heightScale;
         final boolean rearSeat;
 
-        Kind(String model, double speed, float scale, float heightScale, double approach, double turn, boolean rearSeat) {
+        Kind(String model, double speed, float scale, float heightScale, double approach, double turn,
+                boolean rearSeat, double seatHeight, double hoverHeight) {
             this.model = model;
             this.speed = speed;
             this.scale = scale;
@@ -47,6 +48,8 @@ final class GroundHoverMounts {
             this.approach = approach;
             this.turn = turn;
             this.rearSeat = rearSeat;
+            this.seatHeight = seatHeight;
+            this.hoverHeight = hoverHeight;
         }
     }
 
@@ -109,7 +112,7 @@ final class GroundHoverMounts {
 
         Location rearGround = kind.rearSeat ? rearPosition(ground, origin.getYaw()) : null;
         if (kind.rearSeat && rearGround == null) return;
-        ArmorStand seat = spawnSeat(ground);
+        ArmorStand seat = spawnSeat(ground.clone().add(0, kind.seatHeight, 0));
         ArmorStand rear = null;
         Interaction rearBoarding = null;
         ItemDisplay hull = null;
@@ -127,7 +130,7 @@ final class GroundHoverMounts {
             var meta = item.getItemMeta();
             meta.setItemModel(new NamespacedKey("funnel", kind.model));
             item.setItemMeta(meta);
-            hull = ground.getWorld().spawn(ground.clone().add(0, 4, 0), ItemDisplay.class, display -> {
+            hull = ground.getWorld().spawn(ground.clone().add(0, kind.hoverHeight + 3.8, 0), ItemDisplay.class, display -> {
                 display.setItemStack(item);
                 display.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
                 display.setTeleportDuration(1);
@@ -181,9 +184,10 @@ final class GroundHoverMounts {
         Location center = ride.hull.getLocation();
         Vector ahead = forward(ride.yaw);
         Vector side = new Vector(ahead.getZ(), 0, -ahead.getX());
-        return center.add(ahead.multiply(21.83 / 16 * ride.kind.scale))
-                .add(side.multiply(-17 / 16.0 * ride.kind.scale))
-                .add(0, .10 / 16 * ride.kind.heightScale, 0);
+        // Model-space tip of the Dendrobium cannon, measured from the hull origin (8, 8, 8).
+        return center.add(ahead.multiply(23.96 / 16 * ride.kind.scale))
+                .add(side.multiply(-17.65 / 16 * ride.kind.scale))
+                .add(0, 4.30 / 16 * ride.kind.heightScale, 0);
     }
 
     boolean driving(Player player) {
@@ -199,7 +203,7 @@ final class GroundHoverMounts {
                 || player.getLocation().distanceSquared(ride.seat.getLocation()) > BOARDING_REACH_SQUARED
                 || !player.hasLineOfSight(ride.seat) || !clearance(ride.seat.getLocation())) return;
         ride.ridden = ride.seat.addPassenger(player);
-        if (ride.ridden) {
+        if (ride.ridden && ride.kind != Kind.DENDROBIUM) {
             ride.pilot = player;
             conceal(player);
         }
@@ -219,10 +223,10 @@ final class GroundHoverMounts {
             clear(owner);
             return;
         }
-        Location center = ride.seat.getLocation();
+        Location center = ride.seat.getLocation().subtract(0, ride.kind.seatHeight, 0);
         double bank = 0;
         if (ride.ridden) {
-            refreshLocalConcealment(player);
+            if (ride.pilot != null) refreshLocalConcealment(player);
             if (ride.passenger != null) {
                 if (ride.rear.equals(ride.passenger.getVehicle())) {
                     refreshLocalConcealment(ride.passenger);
@@ -253,7 +257,8 @@ final class GroundHoverMounts {
             }
             Location rearNext = ride.rear == null ? null : rearPosition(next, heading);
             if (ride.rear == null || rearNext != null) {
-                if (next == center || ride.seat.teleport(next, TeleportFlag.EntityState.RETAIN_PASSENGERS)) {
+                if (next == center || ride.seat.teleport(next.clone().add(0, ride.kind.seatHeight, 0),
+                        TeleportFlag.EntityState.RETAIN_PASSENGERS)) {
                     if (rearNext != null && ride.rear.teleport(rearNext, TeleportFlag.EntityState.RETAIN_PASSENGERS))
                         ride.rearBoarding.teleport(rearNext);
                     if (next != center && age % 4 == 0) {
@@ -267,7 +272,8 @@ final class GroundHoverMounts {
             }
         }
         double descent = 1 - Math.clamp(age / (double) DESCENT_TICKS, 0, 1);
-        Location visible = center.clone().add(0, .24 + descent * descent * 3.8 + Math.sin(age * .22) * .045, 0);
+        Location visible = center.clone().add(0, ride.kind.hoverHeight + descent * descent * 3.8
+                + Math.sin(age * .22) * .045, 0);
         visible.setYaw(ride.yaw);
         visible.setPitch(0);
         ride.hull.teleport(visible);

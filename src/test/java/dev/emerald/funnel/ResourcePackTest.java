@@ -370,23 +370,27 @@ class ResourcePackTest {
     }
 
 
-    @Test void enclosedHoverHullsCoverThePilotWithoutAnAddedGlassCanopy() throws Exception {
+    @Test void hoverHullsLeaveTheDendrobiumPilotExposedAndGiveTheWaveRiderARaisedFuselage() throws Exception {
         for (String id : java.util.List.of("waverider", "dendrobium", "basejabber")) {
             var path = java.nio.file.Path.of("resourcepack/assets/funnel/models/item", id + "_hull.json");
-            var model = com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(path)).getAsJsonObject();
-            boolean hasBuiltInFairing = false;
+            var model = parse(java.nio.file.Files.readAllBytes(path));
+            boolean coversPilot = false;
+            double tallest = 0;
             for (var value : model.getAsJsonArray("elements")) {
                 var element = value.getAsJsonObject();
                 assertFalse(element.getAsJsonObject("faces").entrySet().stream().anyMatch(face ->
                         "#glass".equals(face.getValue().getAsJsonObject().get("texture").getAsString())), id);
                 var from = element.getAsJsonArray("from");
                 var to = element.getAsJsonArray("to");
+                double top = to.get(1).getAsDouble();
+                tallest = Math.max(tallest, top);
                 if (from.get(0).getAsDouble() <= 6 && to.get(0).getAsDouble() >= 10
-                        && from.get(2).getAsDouble() <= 8 && to.get(2).getAsDouble() >= 8
-                        && to.get(1).getAsDouble() >= 12 && to.get(1).getAsDouble() <= 14)
-                    hasBuiltInFairing = true;
+                        && from.get(2).getAsDouble() <= 8 && to.get(2).getAsDouble() >= 8 && top >= 12)
+                    coversPilot = true;
             }
-            assertEquals(!id.equals("basejabber"), hasBuiltInFairing, id);
+            assertEquals(id.equals("waverider"), coversPilot, id);
+            if (id.equals("dendrobium")) assertTrue(tallest >= 26, "The containers sit above the rider");
+            if (id.equals("waverider")) assertTrue(tallest >= 19, "The folded legs rise above the wings");
         }
     }
 
