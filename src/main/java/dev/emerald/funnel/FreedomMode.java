@@ -8,12 +8,12 @@ enum FreedomMode {
     String label(){return label;}
     boolean wingsOpen(){return this!=CLOSED;}
     boolean fullBurst(){return this==FULL_BURST;}
-    FreedomMode next(boolean sneaking){
-        if(sneaking)return switch(this){
+    FreedomMode next(boolean sneaking) {
+        if (sneaking) return this == FULL_BURST ? HIMAT : FULL_BURST;
+        return switch (this) {
             case CLOSED -> HIMAT;
-            case HIMAT -> FULL_BURST;
-            case FULL_BURST -> HIMAT;
+            case HIMAT -> CLOSED;
+            case FULL_BURST -> FULL_BURST;
         };
-        return this==CLOSED?HIMAT:CLOSED;
     }
 }

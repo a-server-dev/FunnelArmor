@@ -108,7 +108,7 @@ final class GundamAdvancedWeapons implements Listener {
         m.lore(switch(type){
             case "epyon"->epyonLore();
             case "heavyarms"->heavyarmsLore();
-            default->List.of(Component.text("§7左クリック: 収納 / ハイマット"),Component.text("§bしゃがみ左クリック: ハイマット / フルバースト"),Component.text("§e右クリック: ライフル / フルバースト時5門同時射撃"),Component.text("§bフルバーストでしゃがみ右クリック: マルチロックオン"));
+            default->List.of(Component.text("§7左クリック: 収納 ↔ ハイマット"),Component.text("§bしゃがみ＋左クリック: フルバーストへ / ハイマットへ戻す"),Component.text("§e右クリック: ライフル / フルバースト時5門同時射撃"),Component.text("§bフルバーストでしゃがみ右クリック: マルチロックオン"));
         });
         m.getPersistentDataContainer().set(kindKey,PersistentDataType.STRING,type);
         m.getPersistentDataContainer().set(serialKey,PersistentDataType.STRING,UUID.randomUUID().toString());
@@ -364,10 +364,13 @@ final class GundamAdvancedWeapons implements Listener {
     private void left(Player p,String k){
         if(k.equals("heavyarms"))return;
         State s=ensure(p,k);long now=Bukkit.getCurrentTick();
-        if(now<s.nextToggle||now<s.nextInput)return;s.nextToggle=now+6;
-        if(k.equals("epyon")){long until=shotCooldowns.getOrDefault(p.getUniqueId(),Map.of()).getOrDefault("epyon-sword",0L);if(now<until)return;shotCooldowns.computeIfAbsent(p.getUniqueId(),id->new HashMap<>()).put("epyon-sword",now+settingTicks("epyon.sword-cooldown-ticks",6));swordAttack(p);return;}
+        if(now<s.nextToggle||now<s.nextInput)return;
+        if(k.equals("epyon")){s.nextToggle=now+6;long until=shotCooldowns.getOrDefault(p.getUniqueId(),Map.of()).getOrDefault("epyon-sword",0L);if(now<until)return;shotCooldowns.computeIfAbsent(p.getUniqueId(),id->new HashMap<>()).put("epyon-sword",now+settingTicks("epyon.sword-cooldown-ticks",6));swordAttack(p);return;}
         if(k.equals("freedom")){
-            s.freedomMode=s.freedomMode.next(p.isSneaking());
+            FreedomMode next = s.freedomMode.next(p.isSneaking());
+            if (next == s.freedomMode) return;
+            s.freedomMode = next;
+            s.nextToggle = now + 6;
             p.getWorld().playSound(p.getLocation(),Sound.BLOCK_PISTON_EXTEND,.75f,
                 s.freedomMode==FreedomMode.CLOSED?.75f:1.15f);
             return;
@@ -601,19 +604,23 @@ final class GundamAdvancedWeapons implements Listener {
         for (int i = 0; i < MISSILE_PORTS; i++) {
             double side = i % 2 == 0 ? -1 : 1;
             boolean shoulder = i < 2;
-            Location pod = at(player, forward, right, side * (shoulder ? .53 : .38),
-                    shoulder ? 1.59 : .63, shoulder ? .01 : .17);
+            float scale = shoulder ? .94f : .82f;
+            Location pod = at(player, forward, right, side * (shoulder ? .44 : .27),
+                    shoulder ? 1.48 : .60, shoulder ? .16 : .19);
             int index = 2 + ROTORS + i * 2;
-            aim(state.parts.get(index), pod, forward, 0, 1.1f);
-            Location hinge = pod.clone().add(0, .205, 0).add(forward.clone().multiply(.21));
+            aim(state.parts.get(index), pod, forward, 0, scale);
+            // Mesh: pivot 2.2 pixels above center, on the pod's front face.
+            double frontDepth = 1.35 * scale / 16;
+            Location hinge = pod.clone().add(0, 2.2 * scale / 16, 0)
+                    .add(forward.clone().multiply(frontDepth));
             hinge.setYaw(pod.getYaw());
             hinge.setPitch(0);
             place(state.parts.get(index + 1), hinge,
-                    new Quaternionf().rotateX((float) (-opening * 1.55)).rotateZ((float) Math.PI), 1.1f);
+                    new Quaternionf().rotateX((float) (-opening * 1.55)).rotateZ((float) Math.PI), scale);
             if (state.missileTarget != null && state.missilesLaunched < MISSILES_PER_VOLLEY
                     && state.missilesLaunched % MISSILE_PORTS == i
                     && elapsed >= 5 + state.missilesLaunched * 3L) {
-                Location muzzle = pod.clone().add(forward.clone().multiply(.27));
+                Location muzzle = pod.clone().add(forward.clone().multiply(frontDepth + .10));
                 int duration = Math.clamp((int) Math.ceil(muzzle.distance(state.missileTarget) / 1.55), 5, 34);
                 state.missiles.add(new Missile(muzzle, state.missileTarget, muzzle, 0, duration));
                 state.missilesLaunched++;

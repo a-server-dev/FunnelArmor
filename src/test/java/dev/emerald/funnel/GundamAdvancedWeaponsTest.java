@@ -42,13 +42,13 @@ class GundamAdvancedWeaponsTest {
         assertTrue(himat.wingsOpen());
         assertFalse(himat.fullBurst());
         assertEquals(closed,himat.next(false));
-        assertEquals(himat,closed.next(true));
+        assertEquals(FreedomMode.FULL_BURST,closed.next(true));
         var full=himat.next(true);
         assertEquals(FreedomMode.FULL_BURST,full);
         assertTrue(full.wingsOpen());
         assertTrue(full.fullBurst());
         assertEquals(himat,full.next(true));
-        assertEquals(closed,full.next(false));
+        assertEquals(full,full.next(false));
     }
     @Test void freedomUsesFiveDistinctWingGeometriesPerSide() throws Exception{
         var models=new java.util.HashSet<String>();
