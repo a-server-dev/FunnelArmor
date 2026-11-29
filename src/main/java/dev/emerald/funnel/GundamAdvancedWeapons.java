@@ -46,6 +46,12 @@ final class GundamAdvancedWeapons implements Listener {
     private final Map<String,ItemStack> models=new HashMap<>();
     private final Set<UUID> applyingDamage=new HashSet<>();
     private BukkitTask task;
+    private static final int MISSILE_PORTS = 4;
+    private static final int MISSILES_PER_VOLLEY = 8;
+    private final Map<UUID, Long> missileCooldowns = new HashMap<>();
+    private record Missile(Location start, Location target, Location previous, int age, int duration) {}
+
+    private enum FreedomTracer { SHOULDER, RAIL, RIFLE }
 
     private static final class State {
         BarrierDurability.State shieldHealth = new BarrierDurability.State(0, 0);
@@ -58,6 +64,11 @@ final class GundamAdvancedWeapons implements Listener {
         FreedomMode freedomMode=FreedomMode.CLOSED;
         double cannonProgress;
         final List<Casing> casings=new ArrayList<>();
+        final List<Missile> missiles = new ArrayList<>();
+        final Set<UUID> missileHits = new HashSet<>();
+        Location missileTarget;
+        long missileStart;
+        int missilesLaunched;
         long lastRight=-100;
         int gatlingPhase, rodSequence, rodMotion;
         long nextInput,nextToggle,nextShot,attackStart=-1;
@@ -122,7 +133,8 @@ final class GundamAdvancedWeapons implements Listener {
     }
     private static List<Component> heavyarmsLore(){
         return List.of(Component.text("§e右クリック長押し: 連射 / 離すと停止"),
-            Component.text("§7過熱時は冷却"));
+            Component.text("§dしゃがみ＋右クリック: 肩と脚からミサイル斉射"),
+            Component.text("§7ガトリング過熱時は冷却"));
     }
     private void prepareHeavyarms(ItemStack item){
         ItemMeta m=item.getItemMeta();m.lore(heavyarmsLore());item.setItemMeta(m);
@@ -208,6 +220,10 @@ final class GundamAdvancedWeapons implements Listener {
             case "heavyarms"->{
                 for(int i=0;i<2;i++)s.parts.add(spawn(p,"heavyarms_gatling_body"));
                 for(int i=0;i<ROTORS;i++)s.parts.add(spawn(p,"heavyarms_gatling_rotor"));
+                for(int i=0;i<MISSILE_PORTS;i++) {
+                    s.parts.add(spawn(p, "heavyarms_missile_pod"));
+                    s.parts.add(spawn(p, "heavyarms_missile_hatch"));
+                }
             }
             case "freedom"->{
                 s.parts.add(spawn(p,"freedom_backpack"));
@@ -267,6 +283,13 @@ final class GundamAdvancedWeapons implements Listener {
         if(e.getHand()!=EquipmentSlot.HAND)return;
         if(!left&&!right)return;
         if(k.equals("heavyarms")&&right&&enabled(k)){
+            if (p.isSneaking()) {
+                e.setCancelled(true);
+                e.setUseItemInHand(Event.Result.DENY);
+                e.setUseInteractedBlock(Event.Result.DENY);
+                startMissileVolley(p);
+                return;
+            }
             // Allow the vanilla use-item state, not block interaction. The
             // actual release packet clears hasActiveItem on the server.
             migrateHeavyarms(p);
@@ -400,6 +423,7 @@ final class GundamAdvancedWeapons implements Listener {
     }
     private void tick(){
         long now=Bukkit.getCurrentTick();
+        missileCooldowns.values().removeIf(until -> until <= now);
         epyonShieldCooldowns.values().removeIf(until -> until <= now);
         gatlingVictimCooldowns.values().removeIf(until->until<=now);
         shotCooldowns.values().forEach(m->m.values().removeIf(until->until<=now));
@@ -422,7 +446,7 @@ final class GundamAdvancedWeapons implements Listener {
                 s.cannonProgress=approach(s.cannonProgress,
                     s.freedomMode.fullBurst()&&s.progress>=.98?1:0,.085);
             }else s.progress=approach(s.progress,s.opened?1:0,.07);
-            switch(k){case "epyon"->rod(p,s,now);case "heavyarms"->gatling(p,s,now);case "freedom"->freedom(p,s);}
+            switch(k){case "epyon"->rod(p,s,now);case "heavyarms"->{ gatling(p,s,now); tickMissiles(p,s,now); }case "freedom"->freedom(p,s);}
         }
     }
     private void rod(Player p,State s,long now){
@@ -499,7 +523,7 @@ final class GundamAdvancedWeapons implements Listener {
         boolean held=holdingTrigger(p,s);
         if(held&&p.getActiveItemRemainingTime()<200)p.setActiveItemRemainingTime(72000);
         boolean wasFiring=s.firing;
-        s.firing=held&&!s.overheated;
+        s.firing=held&&!s.overheated&&s.missileTarget==null;
         if(s.firing&&!wasFiring){
             s.gatlingPhase=0;
             p.getWorld().playSound(p.getLocation(),Sound.BLOCK_PISTON_EXTEND,.6f,1.5f);
@@ -548,6 +572,86 @@ final class GundamAdvancedWeapons implements Listener {
         if(s.spin>.15&&now%4==0)for(Location muzzle:muzzles)p.getWorld().spawnParticle(Particle.SMOKE,muzzle,2,.04,.04,.04,.01);
         if(s.overheated&&now%10==0)p.sendActionBar(Component.text("§c冷却中: HEAT "+(int)s.heat+"%"));
     }
+    private void startMissileVolley(Player player) {
+        if (player.isDead()) return;
+        long now = Bukkit.getCurrentTick();
+        long remaining = missileCooldowns.getOrDefault(player.getUniqueId(), 0L) - now;
+        if (remaining > 0) {
+            player.sendActionBar(Component.text("§cミサイル冷却中: あと " + ((remaining + 19) / 20) + "秒"));
+            return;
+        }
+        State state = ensure(player, "heavyarms");
+        if (state.missileTarget != null || !state.missiles.isEmpty()) return;
+        double range = Math.clamp(settingRange("heavyarms.missile-range", 28), 4, 48);
+        state.missileTarget = aimPoint(player, range);
+        state.missileStart = now;
+        state.missilesLaunched = 0;
+        state.missileHits.clear();
+        int cooldown = Math.max(45, settingTicks("heavyarms.missile-cooldown-ticks", 100));
+        missileCooldowns.put(player.getUniqueId(), now + cooldown);
+        player.getWorld().playSound(player.getLocation(), Sound.BLOCK_PISTON_EXTEND, .75f, .8f);
+    }
+
+    private void tickMissiles(Player player, State state, long now) {
+        World world = player.getWorld();
+        Vector forward = front(player), right = right(forward);
+        long elapsed = now - state.missileStart;
+        double opening = state.missileTarget == null ? 0
+                : Math.clamp(Math.min(elapsed / 4.0, (31 - elapsed) / 6.0), 0, 1);
+        for (int i = 0; i < MISSILE_PORTS; i++) {
+            double side = i % 2 == 0 ? -1 : 1;
+            boolean shoulder = i < 2;
+            Location pod = at(player, forward, right, side * (shoulder ? .53 : .38),
+                    shoulder ? 1.59 : .63, shoulder ? .01 : .17);
+            int index = 2 + ROTORS + i * 2;
+            aim(state.parts.get(index), pod, forward, 0, 1.1f);
+            Location hinge = pod.clone().add(0, .205, 0).add(forward.clone().multiply(.21));
+            hinge.setYaw(pod.getYaw());
+            hinge.setPitch(0);
+            place(state.parts.get(index + 1), hinge,
+                    new Quaternionf().rotateX((float) (-opening * 1.55)).rotateZ((float) Math.PI), 1.1f);
+            if (state.missileTarget != null && state.missilesLaunched < MISSILES_PER_VOLLEY
+                    && state.missilesLaunched % MISSILE_PORTS == i
+                    && elapsed >= 5 + state.missilesLaunched * 3L) {
+                Location muzzle = pod.clone().add(forward.clone().multiply(.27));
+                int duration = Math.clamp((int) Math.ceil(muzzle.distance(state.missileTarget) / 1.55), 5, 34);
+                state.missiles.add(new Missile(muzzle, state.missileTarget, muzzle, 0, duration));
+                state.missilesLaunched++;
+                world.spawnParticle(Particle.CLOUD, muzzle, 9, .12, .10, .12, .07);
+                world.playSound(muzzle, Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, .48f, .9f);
+            }
+        }
+        if (elapsed >= 31) state.missileTarget = null;
+
+        for (var missiles = state.missiles.listIterator(); missiles.hasNext();) {
+            Missile missile = missiles.next();
+            int age = missile.age() + 1;
+            double t = age / (double) missile.duration();
+            Location next = missile.start().clone().add(missile.target().toVector()
+                    .subtract(missile.start().toVector()).multiply(t)).add(0, 5.6 * t * (1 - t), 0);
+            Vector direction = next.toVector().subtract(missile.previous().toVector());
+            double length = direction.length();
+            RayTraceResult hit = length > .0001 ? world.rayTrace(missile.previous(), direction,
+                    length, FluidCollisionMode.NEVER, true, .25, e -> targetable(e, player)) : null;
+            if (hit != null || age >= missile.duration()) {
+                Location impact = hit == null ? next : hit.getHitPosition().toLocation(world);
+                if (hit != null && hit.getHitEntity() instanceof LivingEntity target
+                        && state.missileHits.add(target.getUniqueId())) {
+                    hurt(player, target, DamageSettings.read(plugin.getConfig(),
+                            "advanced-weapons.heavyarms.missile-damage", 2.0));
+                }
+                world.spawnParticle(Particle.EXPLOSION, impact, 5, .3, .25, .3, .02);
+                world.spawnParticle(Particle.CLOUD, impact, 14, .4, .3, .4, .05);
+                world.playSound(impact, Sound.ENTITY_GENERIC_EXPLODE, .53f, 1.37f);
+                missiles.remove();
+            } else {
+                world.spawnParticle(Particle.SMOKE, next, 6, .09, .09, .09, .015);
+                world.spawnParticle(Particle.FLAME, next, 2, .05, .05, .05, .015);
+                missiles.set(new Missile(missile.start(), missile.target(), next, age, missile.duration()));
+            }
+        }
+    }
+
     private static final float FREEDOM_SHOULDER_SCALE=1.16f, FREEDOM_HIP_SCALE=1.12f, FREEDOM_RIFLE_SCALE=.95f;
     private void freedom(Player p,State s){
         Vector f=front(p),r=right(f),look=p.getEyeLocation().getDirection();
@@ -616,12 +720,26 @@ final class GundamAdvancedWeapons implements Listener {
             Vector d=end.toVector().subtract(gun.getLocation().toVector());
             if(d.lengthSquared()>.001){d.normalize();aim(gun,gun.getLocation(),d,0,gunScale);
                 muzzle=gun.getLocation().add(d.clone().multiply(reach));}
-            Color color=index<=12?Color.fromRGB(255,90,175):index<=14?Color.fromRGB(255,221,85):Color.fromRGB(110,255,125);
-            beam(p,muzzle,end,range,color,full?1.8f:1.1f,true,hit,DamageSettings.read(plugin.getConfig(),full?"advanced-weapons.freedom.full-burst-damage":"advanced-weapons.freedom.rifle-damage",damage("freedom",1.5)),true);
+            FreedomTracer tracer = index <= 12 ? FreedomTracer.SHOULDER
+                    : index <= 14 ? FreedomTracer.RAIL : FreedomTracer.RIFLE;
+            Color color = switch (tracer) {
+                case SHOULDER -> Color.fromRGB(255, 77, 179);
+                case RAIL -> Color.fromRGB(255, 203, 72);
+                case RIFLE -> Color.fromRGB(100, 251, 127);
+            };
+            float size = switch (tracer) { case SHOULDER -> 2.9f; case RAIL -> .54f; case RIFLE -> 1.12f; };
+            beam(p,muzzle,end,range,color,size,true,hit,DamageSettings.read(plugin.getConfig(),
+                    full?"advanced-weapons.freedom.full-burst-damage":"advanced-weapons.freedom.rifle-damage",
+                    damage("freedom",1.5)),true,tracer);
         }
         p.getWorld().playSound(p.getLocation(),Sound.ENTITY_GUARDIAN_ATTACK,1.4f,full?.55f:1.15f);
     }
     private void beam(Player p,Location muzzle,Location endpoint,double range,Color color,float size,boolean glow,Set<UUID> hit,double damage,boolean render){
+        beam(p, muzzle, endpoint, range, color, size, glow, hit, damage, render, null);
+    }
+
+    private void beam(Player p,Location muzzle,Location endpoint,double range,Color color,float size,
+            boolean glow,Set<UUID> hit,double damage,boolean render,FreedomTracer tracer){
         World w=p.getWorld();Vector d=endpoint.toVector().subtract(muzzle.toVector());
         if(d.lengthSquared()<.001)d=p.getEyeLocation().getDirection();d.normalize();
         RayTraceResult wall=w.rayTraceBlocks(muzzle,d,range,FluidCollisionMode.NEVER,true);
@@ -660,10 +778,21 @@ final class GundamAdvancedWeapons implements Listener {
                 new Particle.DustOptions(Color.fromRGB(255,248,196),.75f));
             return;
         }
-        for(double x=0;x<=length;x+=.48){
-            Location point=muzzle.clone().add(d.clone().multiply(x));
-            w.spawnParticle(Particle.DUST,point,glow?3:1,.035,.035,.035,0,dust);
-            if(glow)w.spawnParticle(Particle.DUST,point,1,0,0,0,0,new Particle.DustOptions(Color.fromRGB(245,250,255),size*.6f));
+        if (tracer == FreedomTracer.RAIL) {
+            // A thin gold tracer and isolated white impact sparks.
+            for (double x = 0; x <= length; x += .72) {
+                Location point = muzzle.clone().add(d.clone().multiply(x));
+                w.spawnParticle(Particle.DUST, point, 1, 0, 0, 0, 0, dust);
+            }
+        } else {
+            boolean shoulder = tracer == FreedomTracer.SHOULDER;
+            var core = new Particle.DustOptions(Color.fromRGB(245, 250, 255), size * .60f);
+            for (double x = 0; x <= length; x += .48) {
+                Location point = muzzle.clone().add(d.clone().multiply(x));
+                double spread = shoulder ? .10 : .035;
+                w.spawnParticle(Particle.DUST,point,shoulder ? 6 : 3,spread,spread,spread,0,dust);
+                w.spawnParticle(Particle.DUST,point,1,0,0,0,0,core);
+            }
         }
         w.spawnParticle(Particle.FLASH,muzzle,1,0,0,0,0,color);
         w.spawnParticle(Particle.ELECTRIC_SPARK,muzzle.clone().add(d.multiply(length)),5,.10,.10,.10,.02);

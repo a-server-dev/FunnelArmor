@@ -343,7 +343,8 @@ class ResourcePackTest {
                                 textureId.equals("funnel:item/funnel_drone_4") ||
                                 textureId.equals("funnel:item/funnel_drone_1") ||
                                 textureId.equals("funnel:item/funnel_drone_3") ||
-                                textureId.equals("funnel:item/fin_barrier_face"),
+                                textureId.equals("funnel:item/fin_barrier_face") ||
+                                textureId.equals("funnel:item/heavy_weapon_palette"),
                                 "Unexpected texture " + textureId);
                         if (entry.getName().endsWith("/funnel_drone_4.json")) {
                             assertEquals("funnel:item/funnel_drone_4", textureId);
@@ -361,7 +362,7 @@ class ResourcePackTest {
                     zip.closeEntry();
                 }
             }
-            assertEquals(61, checked, "Includes the transparent fin-barrier face");
+            assertEquals(63, checked, "Includes the fin barrier and the Heavyarms missile models");
             assertEquals(2, aerialAliases, "Generic Aerial controller and legacy bit aliases");
             assertEquals(27, aerialExports, "14 legacy models + 11 live bit-first pieces + idle and blocking v2 shields");
         }

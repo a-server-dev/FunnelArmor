@@ -81,6 +81,7 @@ final class AerialCombat implements Listener {
         long lastToggle = -100;
         long shieldCooldown, rifleCooldown, nextAuto;
         AerialFlightMath.Offset[] transitionFrom;
+        Mode transitionMode = Mode.FREE;
         int lastShotBit = -1;
         long lastShotTick = -100;
         Location shotTarget;
@@ -296,6 +297,7 @@ final class AerialCombat implements Listener {
             }
         }
         st.transitionFrom = start;
+        st.transitionMode = mode == Mode.FREE ? st.mode : mode;
         st.mode = mode;
         st.started = tick;
     }
@@ -359,7 +361,6 @@ final class AerialCombat implements Listener {
             if (st.mode == Mode.RIFLE) endRifle(player, st);
             changeMode(player, st, Mode.SHIELD);
             st.health = new BarrierDurability.State(0, 0);
-            player.getInventory().setItemInMainHand(shieldItem());
         }
     }
 
@@ -396,7 +397,6 @@ final class AerialCombat implements Listener {
                     st.rifleShots = 5;
                     st.rifleChargeUntil = -1;
                     st.rifleNextShot = -1;
-                    player.getInventory().setItemInMainHand(rifleItem());
                 }
             }
             case RIFLE_FIRE -> {
@@ -488,19 +488,26 @@ final class AerialCombat implements Listener {
     private void animate(Player p, State st) {
         Vector front = horizontal(p);
         Vector right = new Vector(front.getZ(), 0, -front.getX());
-        double progress = AerialFlightMath.progress(tick, st.started,
-                intCfg("assembly-ticks", 10, 1));
+        int duration = intCfg("assembly-ticks", 10, 1);
+        double elapsed = Math.clamp((tick - st.started) / (double) duration, 0, 1);
+        boolean transitioning = st.transitionFrom != null;
         for (int i = 0; i < BITS; i++) {
             AerialFlightMath.Offset destination = switch (st.mode) {
                 case FREE -> AerialFlightMath.free(tick, i);
                 case SHIELD -> AerialFlightMath.shield(i);
                 case RIFLE -> AerialFlightMath.rifle(i);
             };
-            AerialFlightMath.Offset target = st.transitionFrom != null
-                    ? AerialFlightMath.mix(st.transitionFrom[i], destination, progress)
-                    : destination;
+            double phase = transitioning
+                    ? AerialFlightMath.dockingProgress(elapsed, i, st.mode == Mode.FREE) : 1;
+            AerialFlightMath.Offset target = transitioning
+                    ? AerialFlightMath.mix(st.transitionFrom[i], destination, phase) : destination;
             ItemDisplay bit = st.bits.get(i);
-            float size = st.mode != Mode.FREE && progress >= 1.0 ? 0.001f : bitScale(i);
+            float scale = bitScale(i);
+            float dockedScale = st.transitionMode == Mode.SHIELD ? 1f : scale * .52f;
+            float size = !transitioning ? (st.mode == Mode.FREE ? scale : .001f)
+                    : (float) (st.mode == Mode.FREE
+                        ? .001 + (scale - .001) * phase : scale + (dockedScale - scale) * phase);
+            if (transitioning && elapsed >= 1 && st.mode != Mode.FREE) size = .001f;
             if (Math.abs(bit.getTransformation().getScale().x() - size) > .0001f)
                 bit.setTransformation(new Transformation(new Vector3f(0, 0, 0),
                         new AxisAngle4f(), new Vector3f(size,size,size), new AxisAngle4f()));
@@ -517,22 +524,19 @@ final class AerialCombat implements Listener {
                             (float) plugin.getConfig().getDouble("aerial.bit-yaw-offset-degrees", 90));
                 }
             } else {
-                goal.setYaw((float)(tick * 2.0 + i * 137.5));
+                float dockYaw = p.getLocation().getYaw() + (st.transitionMode == Mode.RIFLE ? 90 : 0);
+                float orbitYaw = (float) (tick * 2.0 + i * 137.5);
+                double dock = st.mode == Mode.FREE ? (transitioning ? 1 - phase : 0) : phase;
+                goal.setYaw(orbitYaw + (float) (Math.IEEEremainder(dockYaw - orbitYaw, 360) * dock));
             }
             bit.teleport(goal);
         }
-        if (progress >= 1) st.transitionFrom = null;
-        if (st.assembled != null && st.assembled.isValid()) {
-            Vector center = front.clone().multiply(st.mode == Mode.SHIELD ? 1.15 : .92)
-                    .add(right.clone().multiply(st.mode == Mode.RIFLE ? .42 : 0))
-                    .add(new Vector(0,1.55,0));
-            Location goal = p.getLocation().add(center);
-            float yawOffset = (float) plugin.getConfig().getDouble(
-                    st.mode == Mode.RIFLE ? "aerial.rifle-yaw-offset-degrees"
-                            : "aerial.shield-yaw-offset-degrees", st.mode == Mode.RIFLE ? 90 : 0);
-            goal.setYaw(p.getLocation().getYaw() + yawOffset);
-            goal.setPitch(st.mode == Mode.RIFLE ? p.getLocation().getPitch() : 0);
-            st.assembled.teleport(goal);
+        if (transitioning && elapsed >= 1) {
+            st.transitionFrom = null;
+            if (st.mode != Mode.FREE) {
+                p.getInventory().setItemInMainHand(st.mode == Mode.SHIELD ? shieldItem() : rifleItem());
+                p.getWorld().playSound(p.getLocation(), Sound.BLOCK_PISTON_CONTRACT, .42f, 1.65f);
+            }
         }
     }
 
@@ -698,8 +702,8 @@ final class AerialCombat implements Listener {
                 clear(id); continue;
             }
             State st=active.get(id);
-            if (st.mode==Mode.RIFLE && !isForm(p.getInventory().getItemInMainHand(),Material.BOW)) endRifle(p, st);
-            if (st.mode==Mode.SHIELD && !isForm(p.getInventory().getItemInMainHand(),Material.SHIELD))
+            if (st.transitionFrom == null && st.mode==Mode.RIFLE && !isForm(p.getInventory().getItemInMainHand(),Material.BOW)) endRifle(p, st);
+            if (st.transitionFrom == null && st.mode==Mode.SHIELD && !isForm(p.getInventory().getItemInMainHand(),Material.SHIELD))
                 retractShield(p, st);
         }
         for (Player p : Bukkit.getOnlinePlayers()) {
@@ -717,7 +721,7 @@ final class AerialCombat implements Listener {
             }
             if (shieldReady(p,st)) {
                 projectiles(p,st);
-            } else if (st.mode==Mode.FREE && tick>=st.nextAuto) {
+            } else if (st.mode==Mode.FREE && st.transitionFrom == null && tick>=st.nextAuto) {
                 st.nextAuto=tick + ThreadLocalRandom.current().nextInt(
                         intCfg("auto-min-interval-ticks",10,1),
                         Math.max(intCfg("auto-min-interval-ticks",10,1)+1,

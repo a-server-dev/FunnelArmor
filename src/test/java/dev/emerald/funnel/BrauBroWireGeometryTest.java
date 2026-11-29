@@ -28,6 +28,22 @@ class BrauBroWireGeometryTest {
         assertEquals(c.forward(), d.forward(), 1e-8);
     }
 
+    @Test void scatterWidensTheDefaultFormationWhileRespectingCableReach() {
+        for (var mount : BrauBroWaistLayout.MOUNTS) {
+            var launched = BrauBroWaistLayout.launched(mount, 4.2);
+            var scattered = BrauBroWaistLayout.scattered(mount, 4.2);
+            assertTrue(Math.abs(scattered.side()) > Math.abs(launched.side()));
+            assertEquals(Math.signum(mount.side()), Math.signum(scattered.side()));
+            var base = BrauBroWaistLayout.cableBase(mount);
+            for (double reach : new double[]{2, 4.2, 8}) {
+                var offset = BrauBroWaistLayout.scattered(mount, reach);
+                double distance = Math.hypot(Math.hypot(offset.side() - base.side(),
+                        offset.height() - base.height()), offset.forward() - base.forward());
+                assertTrue(distance <= reach - .48 + 1e-8);
+            }
+        }
+    }
+
     @Test void launchAnimationIsContinuousAndExactlyReversible() {
         for (var mount : BrauBroWaistLayout.MOUNTS) {
             var start = BrauBroWaistLayout.stowed(mount);

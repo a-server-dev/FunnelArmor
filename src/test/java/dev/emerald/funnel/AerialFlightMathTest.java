@@ -43,6 +43,19 @@ class AerialFlightMathTest {
         assertEquals(b, AerialFlightMath.mix(a,b,100));
     }
 
+    @Test void outerBitsDockFirstAndTheCenterLeavesFirst() {
+        for (int bit = 0; bit < 11; bit++) {
+            assertEquals(0, AerialFlightMath.dockingProgress(0, bit, false));
+            assertEquals(1, AerialFlightMath.dockingProgress(1, bit, false));
+            assertEquals(0, AerialFlightMath.dockingProgress(0, bit, true));
+            assertEquals(1, AerialFlightMath.dockingProgress(1, bit, true));
+        }
+        assertTrue(AerialFlightMath.dockingProgress(.45, 6, false)
+                > AerialFlightMath.dockingProgress(.45, 0, false));
+        assertTrue(AerialFlightMath.dockingProgress(.45, 0, true)
+                > AerialFlightMath.dockingProgress(.45, 6, true));
+    }
+
     @Test void aimingUsesMinecraftYawPitchConvention() {
         assertEquals(0, AerialFlightMath.horizontalYaw(0, 1), 1e-9);
         assertEquals(-90, AerialFlightMath.horizontalYaw(1, 0), 1e-9);

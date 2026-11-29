@@ -37,13 +37,32 @@ final class AerialFlightMath {
                 Math.sin(phase) * radius);
     }
 
+    // Local displacements of the eleven detachable pieces in the assembled shield.
+    private static final double[][] SHIELD_MOUNTS = {
+        {0,12.4,1.045}, {-1.85369,12.8,.295}, {1.85369,12.8,.295},
+        {0,7.595,1.11}, {-2.76575,8.52962,1.14}, {2.76575,8.52962,1.14},
+        {-2.86893,.46,.2}, {2.86893,.46,.2}, {0,3.25,.8225},
+        {-1.17767,-1.95,-.165}, {1.17767,-1.95,-.165}
+    };
+
     static Offset shield(int bit) {
         check(bit);
-        // Eleven unique mounting locations in a compact 4x3 Escutcheon shell.
-        int row = bit / 4;
-        int column = bit % 4;
-        return new Offset((column - 1.5) * .53 + (row == 1 ? .12 : 0),
-                1.53 + (row - 1) * .60, 1.17);
+        var mount = SHIELD_MOUNTS[bit];
+        return new Offset(.48 + mount[0] / 16, .94 + mount[1] / 16, .76 - mount[2] / 16);
+    }
+
+    static double dockingProgress(double elapsed, int bit, boolean release) {
+        check(bit);
+        // Outer rails arrive first, then the shoulders and finally the center
+        // lock. Releasing the assembly uses the opposite order.
+        double delay = switch (bit) {
+            case 6, 7, 9, 10 -> 0;
+            case 1, 2, 4, 5 -> .18;
+            default -> .34;
+        };
+        if (release) delay = .34 - delay;
+        double t = Math.clamp((elapsed - delay) / .66, 0, 1);
+        return t * t * (3 - 2 * t);
     }
 
     static Offset rifle(int bit) {

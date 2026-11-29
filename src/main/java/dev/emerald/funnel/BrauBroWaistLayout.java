@@ -62,6 +62,22 @@ final class BrauBroWaistLayout {
         return new Offset(side, mount.height() + lift, forward);
     }
 
+    static Offset scattered(Mount mount, double reach) {
+        Offset deployed = launched(mount, reach);
+        double limit = Math.clamp(reach, 2, 8);
+        double side = (mount.upper() ? .68 : .82) * limit;
+        double forward = (mount.upper() ? .38 : .20) * limit;
+        Offset harness = cableBase(mount);
+        double dx = Math.copySign(side, mount.side()) - harness.side();
+        double dy = deployed.height() - harness.height();
+        double dz = forward - harness.forward();
+        // Leave room for the socket offset and the pod's hover motion.
+        double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        double fraction = Math.min(1, (limit - .48) / distance);
+        return new Offset(harness.side() + dx * fraction, harness.height() + dy * fraction,
+                harness.forward() + dz * fraction);
+    }
+
     static double smooth(double progress) {
         double t = Math.max(0.0, Math.min(1.0, progress));
         return t * t * (3.0 - 2.0 * t);

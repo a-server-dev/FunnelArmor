@@ -391,6 +391,12 @@ advanced-weapons:
     # 0は従来の1,1,2tick周期。正の数は固定間隔。
     # 射撃間隔（tick）
     fire-interval-ticks: 0
+    # ミサイル斉射の射程（ブロック）
+    missile-range: 28.0
+    # ミサイル斉射のクールタイム（tick）
+    missile-cooldown-ticks: 100
+    # ミサイル命中時のダメージ（HP、対象ごとに1斉射1回）
+    missile-damage: 2.0
   # フリーダム
   freedom:
     # 有効化（true=有効、false=無効）

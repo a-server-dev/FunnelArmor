@@ -75,6 +75,7 @@ final class BrauBroWaistCannons implements Listener {
         // slight pursuit lag, not permanent world anchors or instant snapping.
         final Location[] positions = new Location[4];
         boolean extended;
+        boolean scattered;
         boolean moving;
         long nextToggleTick;
         long nextFireTick;
@@ -118,6 +119,7 @@ final class BrauBroWaistCannons implements Listener {
             Component.text("§7左クリック / しゃがみ右クリック: 有線射出・収納"),
             Component.text("§b通常右クリック: 4基8砲口からメガ粒子砲を斉射"),
             Component.text("§d展開中に持ち替えキー: 照準を追う順番射撃"),
+            Component.text("§e展開中にしゃがみ＋持ち替えキー: 散開 / 集合"),
             Component.text("§8射出中はプレイヤーを追従")
         ));
         meta.setUnbreakable(true);
@@ -243,7 +245,10 @@ final class BrauBroWaistCannons implements Listener {
         if (tick < state.nextToggleTick) return;
         state.nextToggleTick = tick + 6L;
         state.extended = !state.extended;
-        if (!state.extended) state.sequentialFire = null;
+        if (!state.extended) {
+            state.sequentialFire = null;
+            state.scattered = false;
+        }
         // Do not freeze launch destinations. The tick loop continuously
         // re-evaluates the 4 formation targets from the player's live pose.
         player.getWorld().playSound(player.getLocation(),
@@ -288,6 +293,13 @@ final class BrauBroWaistCannons implements Listener {
 
         event.setCancelled(true);
         long tick = Bukkit.getCurrentTick();
+        if (player.isSneaking()) {
+            if (tick < state.nextToggleTick) return;
+            state.nextToggleTick = tick + 6;
+            state.scattered = !state.scattered;
+            player.getWorld().playSound(player.getLocation(), Sound.BLOCK_PISTON_EXTEND, .6f, 1.4f);
+            return;
+        }
         if (tick < fireUntil.getOrDefault(player.getUniqueId(), 0L)) return;
         int sequenceTicks = 1 + (BrauBroWaistLayout.MOUNTS.size() - 1) * SEQUENTIAL_SHOT_INTERVAL;
         int recoveryTicks = sequenceTicks + fireCooldown();
@@ -589,6 +601,10 @@ final class BrauBroWaistCannons implements Listener {
                     forward, right, BrauBroWaistLayout.launched(mount, reach()),
                     sneakShift) : home;
                 if (state.extended) {
+                    if (state.scattered) {
+                        target = worldOffset(base, forward, right,
+                            BrauBroWaistLayout.scattered(mount, reach()), sneakShift);
+                    }
                     double phase = (tick % 120) * Math.TAU / 120 + i * Math.TAU / 4;
                     target.add(right.clone().multiply(Math.cos(phase) * .24))
                         .add(forward.clone().multiply(Math.sin(phase) * .18))
@@ -655,13 +671,13 @@ final class BrauBroWaistCannons implements Listener {
             State state = active.get(p.getUniqueId());
             String mode = state == null ? "未装備"
                 : state.moving ? "射出・帰還中"
-                : state.extended ? "有線射出中" : "腰部格納";
+                : state.extended ? (state.scattered ? "散開中" : "有線射出中") : "腰部格納";
             sender.sendMessage("§dブラウ・ブロ §7/ 手持ち: §f"
                 + (isHeld(p) ? "あり" : "なし")
                 + " §7/ 状態: §f" + mode
                 + " §7/ 砲塔: §f" + (state == null ? 0 : state.pods.size()) + "/4"
                 + " §7/ ワイヤー: §f" + (state == null ? 0 : state.cables.size() / CABLE_SEGMENTS) + "本"
-                + " §7/ 射撃: §a通常右クリックで斉射 / 展開中に持ち替えで順番射撃");
+                + " §7/ 射撃: §a右クリックで斉射 / 展開中に持ち替えで順番射撃 / しゃがみ＋持ち替えで散開");
             return true;
         }
         sender.sendMessage("§b/funnel brau status §7| 配布: /funnel give all [player]");
