@@ -344,7 +344,8 @@ class ResourcePackTest {
                                 textureId.equals("funnel:item/funnel_drone_1") ||
                                 textureId.equals("funnel:item/funnel_drone_3") ||
                                 textureId.equals("funnel:item/fin_barrier_face") ||
-                                textureId.equals("funnel:item/heavy_weapon_palette"),
+                                textureId.equals("funnel:item/heavy_weapon_palette") ||
+                                textureId.equals("funnel:item/hover_vehicle_palette"),
                                 "Unexpected texture " + textureId);
                         if (entry.getName().endsWith("/funnel_drone_4.json")) {
                             assertEquals("funnel:item/funnel_drone_4", textureId);
@@ -380,7 +381,7 @@ class ResourcePackTest {
                 var element = value.getAsJsonObject();
                 if (element.getAsJsonObject("faces").entrySet().stream().anyMatch(face -> "#glass".equals(
                         face.getValue().getAsJsonObject().get("texture").getAsString()))) panes++;
-                for (double seatZ : id.equals("basejabber") ? new double[]{8, -4.17} : new double[]{8}) {
+                for (double seatZ : id.equals("basejabber") ? new double[]{8, 8 - 1.5 / 2.12 * 16} : new double[]{8}) {
                     double[] seat = {8, 20, seatZ};
                     boolean insideSolid = true;
                     for (int axis = 0; axis < 3; axis++) {

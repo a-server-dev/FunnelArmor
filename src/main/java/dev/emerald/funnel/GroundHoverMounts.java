@@ -11,6 +11,7 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
+import org.bukkit.attribute.Attribute;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Entity;
@@ -27,19 +28,20 @@ import org.joml.Vector3f;
 /** Ground-limited mounts with separate seat and hover rendering. */
 final class GroundHoverMounts {
     enum Kind {
-        WAVERIDER("waverider_hull", .20, 1.25f, 2.0, 15, false),
-        DENDROBIUM("dendrobium_hull", .13, 1.65f, 3.0, 4, false),
-        BASE_JABBER("basejabber_hull", .20, 1.38f, 2.4, 9, true);
+        WAVERIDER("waverider_hull", .20, 1.95f, 1.73f, 3.35, 15, false),
+        DENDROBIUM("dendrobium_hull", .13, 2.70f, 1.89f, 4.8, 4, false),
+        BASE_JABBER("basejabber_hull", .20, 2.12f, 1.78f, 3.9, 9, true);
 
         final String model;
         final double speed, approach, turn;
-        final float scale;
+        final float scale, heightScale;
         final boolean rearSeat;
 
-        Kind(String model, double speed, float scale, double approach, double turn, boolean rearSeat) {
+        Kind(String model, double speed, float scale, float heightScale, double approach, double turn, boolean rearSeat) {
             this.model = model;
             this.speed = speed;
             this.scale = scale;
+            this.heightScale = heightScale;
             this.approach = approach;
             this.turn = turn;
             this.rearSeat = rearSeat;
@@ -47,8 +49,8 @@ final class GroundHoverMounts {
     }
 
     private static final int DESCENT_TICKS = 20;
-    private static final double REAR_OFFSET = 1.05;
-    private static final float CANOPY_VERTICAL_SCALE = 1.56f;
+    private static final double REAR_OFFSET = 1.5;
+    private static final double BOARDING_REACH_SQUARED = 5.5 * 5.5;
     private final NamespacedKey marker;
     private final Map<UUID, Ride> rides = new HashMap<>();
 
@@ -141,6 +143,9 @@ final class GroundHoverMounts {
         return location.getWorld().spawn(location, ArmorStand.class, stand -> {
             stand.setVisible(false);
             stand.setSmall(true);
+            // Only lower the invisible mount attachment point; the rider stays full size.
+            var seatScale = stand.getAttribute(Attribute.SCALE);
+            if (seatScale != null) seatScale.setBaseValue(.62);
             stand.setGravity(false);
             stand.setInvulnerable(true);
             stand.setPersistent(false);
@@ -165,9 +170,9 @@ final class GroundHoverMounts {
         Location center = ride.hull.getLocation();
         Vector ahead = forward(ride.yaw);
         Vector side = new Vector(ahead.getZ(), 0, -ahead.getX());
-        return center.add(ahead.multiply(21.0 / 16 * ride.kind.scale))
-                .add(side.multiply(-20.5 / 16 * ride.kind.scale))
-                .add(0, .45 / 16 * Math.max(ride.kind.scale, CANOPY_VERTICAL_SCALE), 0);
+        return center.add(ahead.multiply(21.83 / 16 * ride.kind.scale))
+                .add(side.multiply(-17 / 16.0 * ride.kind.scale))
+                .add(0, .10 / 16 * ride.kind.heightScale, 0);
     }
 
     boolean driving(Player player) {
@@ -180,7 +185,7 @@ final class GroundHoverMounts {
         if (ride == null || ride.ridden || player.isInsideVehicle() || !ride.seat.isValid()
                 || Bukkit.getCurrentTick() - ride.summoned < DESCENT_TICKS
                 || player.getWorld() != ride.seat.getWorld()
-                || player.getLocation().distanceSquared(ride.seat.getLocation()) > 12.25
+                || player.getLocation().distanceSquared(ride.seat.getLocation()) > BOARDING_REACH_SQUARED
                 || !player.hasLineOfSight(ride.seat) || !clearance(ride.seat.getLocation())) return;
         ride.ridden = ride.seat.addPassenger(player);
     }
@@ -243,7 +248,7 @@ final class GroundHoverMounts {
         visible.setPitch(0);
         ride.hull.teleport(visible);
         ride.hull.setTransformation(new Transformation(new Vector3f(),
-                new Quaternionf().rotateZ((float) bank), new Vector3f(ride.kind.scale, Math.max(ride.kind.scale, CANOPY_VERTICAL_SCALE),
+                new Quaternionf().rotateZ((float) bank), new Vector3f(ride.kind.scale, ride.kind.heightScale,
                         ride.kind.scale), new Quaternionf()));
     }
 
