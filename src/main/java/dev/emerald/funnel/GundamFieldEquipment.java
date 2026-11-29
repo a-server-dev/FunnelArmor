@@ -1,0 +1,373 @@
+package dev.emerald.funnel;
+
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
+import org.bukkit.Color;
+import org.bukkit.FluidCollisionMode;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Mob;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
+import org.bukkit.event.Event;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerItemHeldEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerSwapHandItemsEvent;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.RayTraceResult;
+import org.bukkit.util.Vector;
+
+final class GundamFieldEquipment implements Listener {
+    enum Kind {
+        AKATSUKI("akatsuki", "§6アカツキ ヤタノカガミ", "§eF: 正面のビームを照準方向へ反射"),
+        WAVERIDER("waverider", "§bZガンダム ウェイブライダー", "§eF: 呼び出し / 格納",
+                "§b降下完了後に右クリック: 搭乗", "§7WASDで地上移動 / しゃがみで降車"),
+        CROSSBONE("crossbone", "§fクロスボーンX1 ブランド・マーカー", "§eF: 正面ガード",
+                "§bガード中に右クリック: 踏み込み突き"),
+        SNIPER("sniper", "§aデュナメス GNスナイパーライフル", "§eしゃがんで照準を維持: 狙撃姿勢",
+                "§b右クリック: 射撃 / 照準安定時は威力強化"),
+        GODFINGER("godfinger", "§6ゴッドガンダム ゴッドフィンガー", "§e右クリック: 短く踏み込みモブをつかむ",
+                "§bもう一度右クリック: 照準方向へ押し出す");
+
+        final String id, name;
+        final String[] controls;
+
+        Kind(String id, String name, String... controls) {
+            this.id = id;
+            this.name = name;
+            this.controls = controls;
+        }
+
+        static Kind find(String id) {
+            for (Kind kind : values()) if (kind.id.equals(id)) return kind;
+            return null;
+        }
+    }
+
+    private static final class State {
+        final Kind kind;
+        final UUID world;
+        long guardUntil, lastInput = -10, grabbedUntil, dashUntil;
+        Vector aim;
+        Location aimOrigin;
+        int steadyTicks;
+        Mob grabbed;
+
+        State(Kind kind, Player player) {
+            this.kind = kind;
+            world = player.getWorld().getUID();
+        }
+    }
+
+    private final JavaPlugin plugin;
+    private final NamespacedKey itemKey;
+    private final WaveRider waveRider;
+    private final Map<UUID, State> states = new HashMap<>();
+    private final Map<UUID, EnumMap<Kind, Long>> cooldowns = new HashMap<>();
+    private BukkitTask task;
+
+    GundamFieldEquipment(JavaPlugin plugin) {
+        this.plugin = plugin;
+        itemKey = new NamespacedKey(plugin, "field_equipment");
+        waveRider = new WaveRider(plugin);
+    }
+
+    void start() {
+        Bukkit.getPluginManager().registerEvents(this, plugin);
+        task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 1, 1);
+    }
+
+    void stop() {
+        task.cancel();
+        waveRider.stop();
+        states.clear();
+        cooldowns.clear();
+    }
+
+    ItemStack giftItem(String type) {
+        Kind kind = Kind.find(type);
+        if (kind == null) throw new IllegalArgumentException(type);
+        ItemStack item = new ItemStack(Material.FEATHER);
+        var meta = item.getItemMeta();
+        meta.setItemModel(new NamespacedKey("funnel", kind.id + "_controller"));
+        meta.displayName(Component.text(kind.name));
+        meta.lore(java.util.Arrays.stream(kind.controls).map(Component::text).toList());
+        meta.getPersistentDataContainer().set(itemKey, PersistentDataType.STRING, kind.id);
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private Kind held(Player player) {
+        var item = player.getInventory().getItemInMainHand();
+        if (item.getType() != Material.FEATHER || !item.hasItemMeta()) return null;
+        return Kind.find(item.getItemMeta().getPersistentDataContainer().get(itemKey, PersistentDataType.STRING));
+    }
+
+    private boolean usable(Player player) {
+        return player.isOnline() && !player.isDead() && player.getGameMode() != GameMode.SPECTATOR;
+    }
+
+    private State state(Player player, Kind kind) {
+        State state = states.get(player.getUniqueId());
+        if (state != null && state.kind == kind && state.world.equals(player.getWorld().getUID())) return state;
+        clear(player);
+        state = new State(kind, player);
+        states.put(player.getUniqueId(), state);
+        return state;
+    }
+
+    private boolean cooldown(Player player, Kind kind, long now, int ticks) {
+        var times = cooldowns.computeIfAbsent(player.getUniqueId(), id -> new EnumMap<>(Kind.class));
+        long remaining = times.getOrDefault(kind, 0L) - now;
+        if (remaining > 0) {
+            player.sendActionBar(Component.text("§c冷却中: あと " + ((remaining + 19) / 20) + "秒"));
+            return false;
+        }
+        times.put(kind, now + ticks);
+        return true;
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onSwap(PlayerSwapHandItemsEvent event) {
+        Player player = event.getPlayer();
+        Kind kind = held(player);
+        if (!usable(player) || (kind != Kind.AKATSUKI && kind != Kind.CROSSBONE && kind != Kind.WAVERIDER)) return;
+        event.setCancelled(true);
+        State state = state(player, kind);
+        long now = Bukkit.getCurrentTick();
+        if (now - state.lastInput < 5) return;
+        state.lastInput = now;
+        if (kind == Kind.WAVERIDER) {
+            waveRider.toggle(player);
+        } else if (cooldown(player, kind, now, kind == Kind.AKATSUKI ? 100 : 75)) {
+            state.guardUntil = now + (kind == Kind.AKATSUKI ? 32 : 46);
+            player.getWorld().playSound(player.getLocation(), Sound.ITEM_SHIELD_BLOCK, .65f, 1.55f);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = false)
+    public void onRightClick(PlayerInteractEvent event) {
+        if (event.getHand() != EquipmentSlot.HAND || (event.getAction() != Action.RIGHT_CLICK_AIR
+                && event.getAction() != Action.RIGHT_CLICK_BLOCK)) return;
+        Player player = event.getPlayer();
+        Kind kind = held(player);
+        if (!usable(player) || kind == null || kind == Kind.AKATSUKI) return;
+        event.setCancelled(true);
+        event.setUseInteractedBlock(Event.Result.DENY);
+        event.setUseItemInHand(Event.Result.DENY);
+        State state = state(player, kind);
+        long now = Bukkit.getCurrentTick();
+        if (now - state.lastInput < 5) return;
+        state.lastInput = now;
+        switch (kind) {
+            case WAVERIDER -> waveRider.board(player);
+            case SNIPER -> {
+                if (!cooldown(player, kind, now, 30)) return;
+                boolean scoped = state.steadyTicks >= 15 && player.isSneaking();
+                shoot(player, scoped ? 58 : 30, scoped ? 7 : 2.5, Color.fromRGB(106, 242, 141), true);
+                state.steadyTicks = 0;
+            }
+            case CROSSBONE -> {
+                if (state.guardUntil <= now) return;
+                state.guardUntil = 0;
+                step(player, .58);
+                shoot(player, 3.8, 4, Color.fromRGB(255, 132, 216), false);
+            }
+            case GODFINGER -> {
+                if (state.grabbed != null) {
+                    if (validGrab(player, state.grabbed)) {
+                        Mob target = state.grabbed;
+                        target.damage(3.5, player);
+                        if (target.isValid() && !target.isDead())
+                            target.setVelocity(player.getEyeLocation().getDirection().multiply(.95).setY(.28));
+                        flame(target.getLocation().add(0, .65, 0), 24);
+                    }
+                    state.grabbed = null;
+                } else if (cooldown(player, kind, now, 80)) {
+                    step(player, .62);
+                    state.dashUntil = now + 7;
+                    flame(player.getEyeLocation().add(player.getEyeLocation().getDirection()), 13);
+                }
+            }
+            default -> { }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onGuard(EntityDamageByEntityEvent event) {
+        if (!(event.getEntity() instanceof Player player)) return;
+        State state = states.get(player.getUniqueId());
+        if (state == null || state.kind != held(player) || state.guardUntil <= Bukkit.getCurrentTick()) return;
+        Entity source = event.getDamager();
+        Location sourceLocation = source.getLocation();
+        if (source instanceof Projectile shot && shot.getVelocity().lengthSquared() > .001)
+            sourceLocation = sourceLocation.subtract(shot.getVelocity());
+        Vector incoming = sourceLocation.toVector().subtract(player.getEyeLocation().toVector());
+        if (incoming.lengthSquared() < .01 || player.getEyeLocation().getDirection().dot(incoming.normalize()) < .40) return;
+        if (state.kind == Kind.AKATSUKI && BeamDamage.matches(event)) {
+            event.setCancelled(true);
+            state.guardUntil = 0;
+            double reflected = Math.min(20, event.getDamage());
+            player.getWorld().playSound(player.getLocation(), Sound.ITEM_SHIELD_BLOCK, .9f, 1.8f);
+            // Resolve after the incoming beam event; reflected beams cannot bounce again.
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                if (usable(player) && held(player) == Kind.AKATSUKI
+                        && player.getWorld().getUID().equals(state.world))
+                    shoot(player, 32, reflected, Color.fromRGB(255, 205, 55), false);
+            });
+        } else if (state.kind == Kind.CROSSBONE) {
+            event.setDamage(event.getDamage() * .35);
+            player.getWorld().playSound(player.getLocation(), Sound.ITEM_SHIELD_BLOCK, .55f, 1.2f);
+        }
+    }
+
+    private void tick() {
+        long now = Bukkit.getCurrentTick();
+        cooldowns.values().forEach(times -> times.values().removeIf(until -> until <= now));
+        cooldowns.values().removeIf(Map::isEmpty);
+        for (var it = states.entrySet().iterator(); it.hasNext();) {
+            var entry = it.next();
+            Player player = Bukkit.getPlayer(entry.getKey());
+            State state = entry.getValue();
+            if (player == null || !usable(player) || held(player) != state.kind
+                    || !player.getWorld().getUID().equals(state.world)) {
+                waveRider.clear(entry.getKey());
+                it.remove();
+            }
+        }
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            Kind kind = held(player);
+            if (!usable(player) || kind == null) continue;
+            State state = state(player, kind);
+            if (kind == Kind.WAVERIDER) waveRider.tick(player);
+            if (kind == Kind.SNIPER) updateAim(player, state);
+            if (kind == Kind.GODFINGER) updateGrab(player, state, now);
+            if (state.guardUntil > now && now % 4 == 0) {
+                Location eye = player.getEyeLocation();
+                Location front = eye.clone().add(eye.getDirection().multiply(.9)).subtract(0, .28, 0);
+                player.getWorld().spawnParticle(Particle.DUST, front, 9, .28, .28, .15, 0,
+                        new Particle.DustOptions(kind == Kind.AKATSUKI ? Color.YELLOW : Color.FUCHSIA, 1f));
+            }
+        }
+    }
+
+    private void updateAim(Player player, State state) {
+        Location eye = player.getEyeLocation();
+        Vector direction = eye.getDirection();
+        if (!player.isSneaking() || state.aim == null || state.aim.dot(direction) < .9985
+                || state.aimOrigin.distanceSquared(eye) > .09) {
+            state.aim = direction;
+            state.aimOrigin = eye;
+            state.steadyTicks = 0;
+            return;
+        }
+        if (state.steadyTicks == 15) return;
+        if (++state.steadyTicks == 15) {
+            player.getWorld().playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, .32f, 1.8f);
+            player.sendActionBar(Component.text("§a狙撃チャージ完了"));
+        }
+    }
+
+    private void updateGrab(Player player, State state, long now) {
+        if (state.grabbed != null) {
+            if (now >= state.grabbedUntil || !validGrab(player, state.grabbed)) {
+                state.grabbed = null;
+                return;
+            }
+            Mob target = state.grabbed;
+            target.setVelocity(new Vector(0, Math.min(0, target.getVelocity().getY()), 0));
+            if (now % 3 == 0) flame(target.getLocation().add(0, target.getHeight() * .55, 0), 6);
+            return;
+        }
+        if (now >= state.dashUntil) return;
+        var trace = trace(player, 2.6, .48, entity -> entity instanceof Mob mob
+                && mob.isValid() && !mob.isDead()
+                && states.values().stream().noneMatch(other -> mob.equals(other.grabbed)));
+        if (trace != null && trace.getHitEntity() instanceof Mob mob) {
+            state.grabbed = mob;
+            state.grabbedUntil = now + 27;
+            state.dashUntil = 0;
+            flame(mob.getLocation().add(0, .65, 0), 16);
+        }
+    }
+
+    private boolean validGrab(Player player, Mob target) {
+        return target.isValid() && !target.isDead() && target.getWorld().equals(player.getWorld())
+                && target.getLocation().distanceSquared(player.getLocation()) <= 16 && player.hasLineOfSight(target);
+    }
+
+    private RayTraceResult trace(Player player, double range, double width,
+                                 java.util.function.Predicate<Entity> target) {
+        Location eye = player.getEyeLocation();
+        return player.getWorld().rayTrace(eye, eye.getDirection(), range,
+                FluidCollisionMode.NEVER, true, width, target);
+    }
+
+    private void shoot(Player player, double range, double damage, Color color, boolean energyBeam) {
+        var hit = trace(player, range, .22, e -> e instanceof LivingEntity target && e != player
+                && !(e instanceof org.bukkit.entity.ArmorStand) && !target.isDead()
+                && (!(target instanceof Player p) || p.getGameMode() != GameMode.SPECTATOR));
+        Location eye = player.getEyeLocation();
+        Vector direction = eye.getDirection();
+        double length = hit == null ? range : hit.getHitPosition().distance(eye.toVector());
+        var dust = new Particle.DustOptions(color, range > 10 ? 1.2f : 1.7f);
+        for (double x = .35; x <= length; x += .55)
+            player.getWorld().spawnParticle(Particle.DUST, eye.clone().add(direction.clone().multiply(x)),
+                    1, 0, 0, 0, 0, dust);
+        if (damage > 0 && hit != null && hit.getHitEntity() instanceof LivingEntity target) {
+            if (energyBeam) BeamDamage.hit(target, damage, player);
+            else target.damage(damage, player);
+        }
+        player.getWorld().playSound(eye, Sound.ENTITY_GUARDIAN_ATTACK, .65f, range > 10 ? 1.5f : .9f);
+    }
+
+    private void step(Player player, double speed) {
+        Vector horizontal = player.getEyeLocation().getDirection().setY(0);
+        if (horizontal.lengthSquared() < .01 || !player.isOnGround()) return;
+        player.setVelocity(horizontal.normalize().multiply(speed).setY(player.getVelocity().getY()));
+    }
+
+    private void flame(Location location, int count) {
+        location.getWorld().spawnParticle(Particle.FLAME, location, count, .23, .23, .23, .035);
+    }
+
+    boolean command(CommandSender sender, String type) {
+        Kind kind = Kind.find(type);
+        for (String control : kind.controls) sender.sendMessage(control);
+        return true;
+    }
+
+    private void clear(Player player) {
+        states.remove(player.getUniqueId());
+        waveRider.clear(player.getUniqueId());
+    }
+
+    @EventHandler public void onQuit(PlayerQuitEvent event) { clear(event.getPlayer()); }
+    @EventHandler public void onDeath(PlayerDeathEvent event) { clear(event.getEntity()); }
+    @EventHandler public void onWorldChange(PlayerChangedWorldEvent event) { clear(event.getPlayer()); }
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onHeld(PlayerItemHeldEvent event) { clear(event.getPlayer()); }
+}

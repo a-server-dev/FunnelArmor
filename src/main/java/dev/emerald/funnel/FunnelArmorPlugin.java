@@ -129,6 +129,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
     private BrauBroWaistCannons brauBroWaistCannons;
     private GundamHeavyWeapons heavyWeapons;
     private GundamAdvancedWeapons advancedWeapons;
+    private GundamFieldEquipment fieldEquipment;
     private GundamMotionWeapons motionWeapons;
     private final Map<UUID, String> lastObservedPackStatus = new ConcurrentHashMap<>();
 
@@ -218,6 +219,8 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
         heavyWeapons.start();
         advancedWeapons = new GundamAdvancedWeapons(this);
         advancedWeapons.start();
+        fieldEquipment = new GundamFieldEquipment(this);
+        fieldEquipment.start();
         motionWeapons=new GundamMotionWeapons(this);
         motionWeapons.start();
         Bukkit.getScheduler().runTaskTimer(this,WeaponCooldowns::refreshOnline,1L,5L);
@@ -243,6 +246,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
         if (brauBroWaistCannons != null) brauBroWaistCannons.stop();
         if (heavyWeapons != null) heavyWeapons.stop();
         if (advancedWeapons != null) advancedWeapons.stop();
+        if (fieldEquipment != null) fieldEquipment.stop();
         if (motionWeapons != null) motionWeapons.stop();
         lastObservedPackStatus.clear();
         if (httpServer != null) httpServer.stop(0);
@@ -475,7 +479,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
         else if (data.has(new NamespacedKey(this, "heat_hawk_weapon"), PersistentDataType.BYTE)) type = "hawk";
         else if (data.has(new NamespacedKey(this, "brau_bro_controller"), PersistentDataType.BYTE)) type = "brau";
         else {
-            for (String key : List.of("heavy_weapon_type", "advanced_weapon", "motion_weapon")) {
+            for (String key : List.of("heavy_weapon_type", "advanced_weapon", "motion_weapon", "field_equipment")) {
                 type = data.get(new NamespacedKey(this, key), PersistentDataType.STRING);
                 if (type != null) break;
             }
@@ -1339,7 +1343,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
             player.getWorld().playSound(aim, Sound.ENTITY_GUARDIAN_ATTACK,
                     0.24f, 1.95f);
             if (target.isValid() && !target.isDead()) {
-                target.damage(DamageSettings.read(getConfig(),"qubeley.damage",0.5), player);
+                BeamDamage.hit(target, DamageSettings.read(getConfig(),"qubeley.damage",0.5), player);
             }
         }
     }
@@ -1704,7 +1708,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
             return;
         }
         Entity hit = entityHit == null ? null : entityHit.getHitEntity();
-        if (hit instanceof LivingEntity living) living.damage(
+        if (hit instanceof LivingEntity living) BeamDamage.hit(living,
                 DamageSettings.read(getConfig(),"beam.damage",0.5), player);
     }
 
@@ -1732,6 +1736,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
             case "atomic", "mace", "satellite" -> heavyWeapons.giftItem(type);
             case "epyon", "heavyarms", "freedom" -> advancedWeapons.giftItem(type);
             case "hammer", "destiny" -> motionWeapons.giftItem(type);
+            case "akatsuki", "waverider", "crossbone", "sniper", "godfinger" -> fieldEquipment.giftItem(type);
             default -> throw new IllegalArgumentException("Unknown equipment type: " + type);
         };
     }
@@ -1756,6 +1761,9 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
         }
         if (args[0].equalsIgnoreCase("brau")) return brauBroWaistCannons.command(sender, args);
         if (GundamMotionWeapons.TYPES.contains(args[0].toLowerCase(Locale.ROOT))) return motionWeapons.command(sender,args);
+        String equipmentType = args[0].toLowerCase(Locale.ROOT);
+        if (GundamFieldEquipment.Kind.find(equipmentType) != null)
+            return fieldEquipment.command(sender, equipmentType);
         if (GundamAdvancedWeapons.TYPES.contains(args[0].toLowerCase(Locale.ROOT))) return advancedWeapons.command(sender,args);
         if (args[0].equalsIgnoreCase("atomic") || args[0].equalsIgnoreCase("mace")
                 || args[0].equalsIgnoreCase("satellite"))

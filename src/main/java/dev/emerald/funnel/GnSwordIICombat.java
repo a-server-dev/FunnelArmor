@@ -290,7 +290,7 @@ final class GnSwordIICombat implements Listener {
                         && candidate.isValid() && !candidate.isDead());
         if (entity != null && entity.getHitEntity() instanceof Mob mob) {
             internalDamage.add(player.getUniqueId());
-            try { mob.damage(damage, player); }
+            try { BeamDamage.hit(mob, damage, player); }
             finally { internalDamage.remove(player.getUniqueId()); }
         }
         var particle = new Particle.DustOptions(Color.fromRGB(65, 213, 182),

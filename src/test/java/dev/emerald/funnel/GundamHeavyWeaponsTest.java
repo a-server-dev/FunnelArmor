@@ -69,12 +69,12 @@ class GundamHeavyWeaponsTest {
     }
 
     @Test void allThreeAreIncludedInSharedGiveAllCatalogWithNoPerWeaponGive() {
-        assertEquals(16, FunnelGiftCatalog.ALL.size());
+        assertEquals(21, FunnelGiftCatalog.ALL.size());
         for(String type:List.of("atomic","mace","satellite")) {
             assertTrue(FunnelGiftCatalog.ALL.contains(type));
             assertFalse(FunnelGiftCatalog.OPTIONS.contains(type));
         }
-        assertEquals(16, new HashSet<>(FunnelGiftCatalog.ALL).size());
+        assertEquals(21, new HashSet<>(FunnelGiftCatalog.ALL).size());
     }
 
     @Test void atomicShieldAndSatelliteReflectorsAreSeparateVisualModels() throws Exception {
@@ -105,7 +105,7 @@ class GundamHeavyWeaponsTest {
         assertTrue(code.contains("v.reflectors.size()!=6 || v.barrels.size()!=2"));
         assertTrue(code.contains("new org.bukkit.scheduler.BukkitRunnable()"));
         assertTrue(code.contains("w.rayTraceBlocks("));
-        assertTrue(code.contains("target.damage("));
+        assertTrue(code.contains("BeamDamage.hit(target,"));
         assertFalse(code.contains("createExplosion("));
         assertFalse(code.contains("setType(Material.AIR)"));
         assertFalse(code.contains("new TNTPrimed"));
@@ -116,7 +116,7 @@ class GundamHeavyWeaponsTest {
         String code=Files.readString(Path.of("src/main/java/dev/emerald/funnel/GundamHeavyWeapons.java"));
         for(String path:List.of("atomic.damage","mace.hit-damage","mace.slam-damage","mace.pile-damage","satellite.beam-damage"))
             assertTrue(code.contains("weaponDamage(\""+path+"\","),path);
-        assertTrue(code.contains("target.damage(perBeam,p)"),"Two barrels hit the same target only once per volley");
+        assertTrue(code.contains("BeamDamage.hit(target, perBeam,p)"),"Two barrels hit the same target only once per volley");
         assertTrue(code.contains("double amount=baseDamage;"));
         assertTrue(code.contains("t.damage(damage,p);"));
     }

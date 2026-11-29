@@ -250,8 +250,14 @@ heat-hawk:
   hit-cooldown-ticks: 1
   # 通常近接の射程・探索距離（ブロック）
   melee-range: 3.0
-  # 射撃の時間（tick）
+  # 加熱攻撃による燃焼時間（tick）
   fire-ticks: 40
+  # 回転斬りの半径（ブロック）
+  spin-range: 2.7
+  # 回転斬りのダメージ（HP）
+  spin-damage: 4.0
+  # 回転斬りのクールタイム（tick）
+  spin-cooldown-ticks: 35
 
 # 近接兵装共通
 melee-weapons:

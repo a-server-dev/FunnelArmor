@@ -595,7 +595,7 @@ final class AerialCombat implements Listener {
                 (float) plugin.getConfig().getDouble("aerial.bit-yaw-offset-degrees", 90));
         bit.teleport(facing);
         beam(p.getWorld(),start,end,Color.fromRGB(60,245,255));
-        target.damage(dblCfg("auto-damage", .5, 0), p);
+        BeamDamage.hit(target, dblCfg("auto-damage", .5, 0), p);
     }
 
     private void fireRifle(Player p, State st) {
@@ -624,7 +624,7 @@ final class AerialCombat implements Listener {
         if (muzzle.distanceSquared(end) > 0 && muzzle.toVector().subtract(eye.toVector())
                 .dot(dir) >= eye.distance(end)) muzzle = eye;
         beam(p.getWorld(),muzzle,end,Color.fromRGB(100,200,255));
-        if (victim != null) victim.damage(dblCfg("rifle-damage", 1.5, .01),p);
+        if (victim != null) BeamDamage.hit(victim, dblCfg("rifle-damage", 1.5, .01),p);
     }
 
     private void breakShield(Player p, State st) {

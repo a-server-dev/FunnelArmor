@@ -2,6 +2,7 @@ package dev.emerald.funnel;
 
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
+import org.bukkit.FluidCollisionMode;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.Color;
@@ -36,6 +37,8 @@ import org.bukkit.util.Vector;
 import org.bukkit.Location;
 
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Map;
 import java.util.UUID;
 
@@ -54,6 +57,8 @@ final class GundamMeleeCombat implements Listener {
     private final NamespacedKey saberPhaseKey;
     private final NamespacedKey saberStageKey;
     private final NamespacedKey hotKey;
+    private final Map<UUID, Long> spinCooldowns = new HashMap<>();
+    private final Set<UUID> spinDamage = new HashSet<>();
     private final Map<UUID, Transition> transitions = new HashMap<>();
     private final Map<UUID, Long> toggleCooldowns = new HashMap<>();
     private final Map<UUID, Long> saberHitCooldowns = new HashMap<>();
@@ -78,6 +83,8 @@ final class GundamMeleeCombat implements Listener {
         for (Player player : Bukkit.getOnlinePlayers()) resetSabers(player.getInventory());
         transitions.clear();
         toggleCooldowns.clear();
+        spinCooldowns.clear();
+        spinDamage.clear();
         saberHitCooldowns.clear();hawkHitCooldowns.clear();
     }
 
@@ -195,6 +202,7 @@ final class GundamMeleeCombat implements Listener {
         meta.getPersistentDataContainer().set(uidKey, PersistentDataType.STRING, UUID.randomUUID().toString());
         meta.lore(java.util.List.of(
                 Component.text("§e右クリック: ヒートホーク加熱 ON / OFF"),
+                Component.text("§dしゃがみ＋右クリック: 回転斬り"),
                 Component.text("§7加熱時: 近接ダメージ増加・短時間の燃焼"),
                 Component.text("§7左クリック: 近接攻撃")));
         item.setItemMeta(meta);
@@ -248,12 +256,73 @@ final class GundamMeleeCombat implements Listener {
             player.getWorld().playSound(player.getLocation(),
                     Sound.BLOCK_BEACON_ACTIVATE, .38f, extending ? 1.8f : .8f);
         } else if (axe && enabled("heat-hawk")) {
+            if (player.isSneaking()) {
+                spin(player, item, time);
+                return;
+            }
             boolean next = !heated(item);
             setHawkState(item, next);
             player.getInventory().setItemInMainHand(item);
             player.getWorld().playSound(player.getLocation(),
                     Sound.BLOCK_FIRE_AMBIENT, .5f, next ? .95f : .7f);
         }
+    }
+
+    private void spin(Player player, ItemStack item, long time) {
+        UUID owner = player.getUniqueId();
+        long remaining = spinCooldowns.getOrDefault(owner, 0L) - time;
+        if (remaining > 0) {
+            player.sendActionBar(Component.text("§c回転斬り冷却中: あと " + ((remaining + 19) / 20) + "秒"));
+            return;
+        }
+        spinCooldowns.put(owner, time + Math.max(12, ticks("heat-hawk.spin-cooldown-ticks", 35)));
+        String weaponId = id(item);
+        if (weaponId == null) return;
+        var world = player.getWorld();
+        boolean hot = heated(item);
+        var color = new Particle.DustOptions(hot ? Color.fromRGB(255, 119, 44) : Color.SILVER, 1.15f);
+        double configuredRadius = plugin.getConfig().getDouble("heat-hawk.spin-range", 2.7);
+        double radius = Double.isFinite(configuredRadius) ? Math.clamp(configuredRadius, .5, 5) : 2.7;
+        double direction = Math.toRadians(player.getLocation().getYaw());
+        player.swingMainHand();
+        world.playSound(player.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, .8f, .62f);
+        new org.bukkit.scheduler.BukkitRunnable() {
+            private final Set<UUID> hit = new HashSet<>();
+            private int frame;
+
+            @Override public void run() {
+                if (!player.isOnline() || player.isDead() || player.getWorld() != world
+                        || !hawk(player.getInventory().getItemInMainHand())
+                        || !weaponId.equals(id(player.getInventory().getItemInMainHand()))
+                        || !enabled("heat-hawk") || frame >= 8) {
+                    cancel();
+                    return;
+                }
+                Location start = player.getLocation().add(0, .92, 0);
+                for (int segment = 0; segment < 5; segment++) {
+                    double angle = direction + (frame * 5 + segment) * Math.TAU / 40;
+                    Vector ray = new Vector(-Math.sin(angle), 0, Math.cos(angle));
+                    var wall = world.rayTraceBlocks(start, ray, radius, FluidCollisionMode.NEVER, true);
+                    double length = wall == null ? radius : wall.getHitPosition().distance(start.toVector());
+                    if (length < .02) continue;
+                    world.spawnParticle(Particle.DUST, start.clone().add(ray.clone().multiply(length)),
+                            1, 0, 0, 0, 0, color);
+                    var contact = world.rayTraceEntities(start, ray, length, .38,
+                            e -> e instanceof Mob mob && mob.isValid() && !mob.isDead() && !hit.contains(mob.getUniqueId()));
+                    if (contact == null || !(contact.getHitEntity() instanceof Mob target)) continue;
+                    hit.add(target.getUniqueId());
+                    spinDamage.add(owner);
+                    try {
+                        target.damage(damage("heat-hawk.spin-damage", 4), player);
+                        if (hot && !target.isDead())
+                            target.setFireTicks(Math.max(target.getFireTicks(), ticks("heat-hawk.fire-ticks", 40)));
+                    } finally {
+                        spinDamage.remove(owner);
+                    }
+                }
+                frame++;
+            }
+        }.runTaskTimer(plugin, 1, 1);
     }
 
     private void update() {
@@ -292,13 +361,14 @@ final class GundamMeleeCombat implements Listener {
                         new Particle.DustOptions(Color.fromRGB(204, 91, 40), 1.1f));
             }
         }
+        spinCooldowns.values().removeIf(until -> until <= time);
         toggleCooldowns.entrySet().removeIf(e -> e.getValue() <= time);
         saberHitCooldowns.entrySet().removeIf(e -> e.getValue() <= time);hawkHitCooldowns.entrySet().removeIf(e -> e.getValue() <= time);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onMelee(EntityDamageByEntityEvent event) {
-        if (!(event.getDamager() instanceof Player player)) return;
+        if (!(event.getDamager() instanceof Player player) || spinDamage.contains(player.getUniqueId())) return;
         ItemStack item = migrateHeld(player);
         // A real sword can produce additional vanilla sweep-hit events.
         // The former feather never did; preserve single-target damage.

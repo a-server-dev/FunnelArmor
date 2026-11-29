@@ -21,7 +21,7 @@ class WeaponMaterialAndDamageTest {
         String code=Files.readString(Path.of("src/main/java/dev/emerald/funnel/TwinBusterCombat.java"));
         assertTrue(code.contains("!applyingBeamDamage.contains(player.getUniqueId())"));
         assertTrue(code.contains("applyingBeamDamage.add(owner)"));
-        assertTrue(code.contains("try { living.damage(damage, shooter); }"));
+        assertTrue(code.contains("try { BeamDamage.hit(living, damage, shooter); }"));
         assertTrue(code.contains("finally { applyingBeamDamage.remove(owner); }"));
         assertTrue(code.contains("living.equals(shooter)"));
         assertTrue(code.contains("!world.getPVP()"));

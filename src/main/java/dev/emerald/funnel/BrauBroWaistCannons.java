@@ -443,7 +443,7 @@ final class BrauBroWaistCannons implements Listener {
                 damage = Math.min(damage, Math.max(0, maxBurstDamage - spent));
                 if (damage > 0) sequence.damageSpent.put(victim.getKey(), spent + damage);
             }
-            if (damage > 0) target.damage(damage, player);
+            if (damage > 0) BeamDamage.hit(target, damage, player);
         }
         world.playSound(player.getLocation(),
             Sound.ENTITY_GUARDIAN_ATTACK, .82f, .91f);

@@ -915,7 +915,7 @@ final class GundamHeavyWeapons implements Listener {
         for(var entry:hit.entrySet()){
             LivingEntity target=entry.getValue();
             if(target.isValid()&&!target.isDead())
-                target.damage(perBeam,p);
+                BeamDamage.hit(target, perBeam,p);
         }
         w.playSound(p.getLocation(),Sound.ENTITY_GUARDIAN_ATTACK,2f,.48f);
         new org.bukkit.scheduler.BukkitRunnable(){

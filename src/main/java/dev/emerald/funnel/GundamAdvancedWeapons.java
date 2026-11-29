@@ -136,7 +136,7 @@ final class GundamAdvancedWeapons implements Listener {
     }
     private static List<Component> heavyarmsLore(){
         return List.of(Component.text("§e右クリック長押し: 連射 / 離すと停止"),
-            Component.text("§dしゃがみ＋右クリック: 肩と脚からミサイル斉射"),
+            Component.text("§d持ち替えキー（F）: 肩と脚からミサイル斉射"),
             Component.text("§7ガトリング過熱時は冷却"));
     }
     private void prepareHeavyarms(ItemStack item){
@@ -286,13 +286,6 @@ final class GundamAdvancedWeapons implements Listener {
         if(e.getHand()!=EquipmentSlot.HAND)return;
         if(!left&&!right)return;
         if(k.equals("heavyarms")&&right&&enabled(k)){
-            if (p.isSneaking()) {
-                e.setCancelled(true);
-                e.setUseItemInHand(Event.Result.DENY);
-                e.setUseInteractedBlock(Event.Result.DENY);
-                startMissileVolley(p);
-                return;
-            }
             // Allow the vanilla use-item state, not block interaction. The
             // actual release packet clears hasActiveItem on the server.
             migrateHeavyarms(p);
@@ -309,6 +302,11 @@ final class GundamAdvancedWeapons implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onSwap(PlayerSwapHandItemsEvent event) {
         Player player = event.getPlayer();
+        if (!player.isDead() && kind(player).equals("heavyarms") && enabled("heavyarms")) {
+            event.setCancelled(true);
+            startMissileVolley(player);
+            return;
+        }
         if (player.isDead() || !kind(player).equals("epyon") || !enabled("epyon")) return;
         event.setCancelled(true);
         State state = ensure(player, "epyon");
@@ -784,7 +782,9 @@ final class GundamAdvancedWeapons implements Listener {
                             try{hurt(p,l,damage);}
                             finally{if(l.isValid())l.setNoDamageTicks(l.getNoDamageTicks()==0?previous:interval);}
                         }
-                    }else hurt(p,l,damage);
+                    } else if (glow && tracer != FreedomTracer.RAIL) {
+                        BeamDamage.apply(l, p, () -> hurt(p,l,damage));
+                    } else hurt(p,l,damage);
                 }}
         }
         // Rendering is independent of collision and damage.

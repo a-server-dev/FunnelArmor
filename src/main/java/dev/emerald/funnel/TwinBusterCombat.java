@@ -508,7 +508,7 @@ final class TwinBusterCombat implements Listener {
             if (damage <= 0) continue;
             UUID owner = shooter.getUniqueId();
             applyingBeamDamage.add(owner);
-            try { living.damage(damage, shooter); }
+            try { BeamDamage.hit(living, damage, shooter); }
             finally { applyingBeamDamage.remove(owner); }
         }
     }

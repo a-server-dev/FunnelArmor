@@ -80,7 +80,7 @@ class BrauBroFiringAndFollowTest {
         assertTrue(source.contains("rayTraceEntities("));
         assertTrue(source.contains("hitCounts.merge("));
         assertTrue(source.contains("BrauBroFirePattern.burstDamage(perBeam, maxBurstDamage,"));
-        assertTrue(source.contains("target.damage(damage, player)"));
+        assertTrue(source.contains("BeamDamage.hit(target, damage, player)"));
         assertTrue(source.contains("Color.fromRGB(105, 240, 191)"));
         assertTrue(source.contains("state.extended ? worldOffset(base,"));
         assertFalse(source.contains("launchTargets"));
