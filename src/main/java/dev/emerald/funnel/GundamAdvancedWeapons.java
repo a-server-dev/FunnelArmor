@@ -154,6 +154,8 @@ final class GundamAdvancedWeapons implements Listener {
     }
     private String kind(Player p){String s=value(p,kindKey);return TYPES.contains(s)?s:"";}
     private boolean enabled(String k){return plugin.getConfig().getBoolean("advanced-weapons."+k+".enabled",true);}
+    private int settingTicks(String path,int fallback){return Math.max(1,plugin.getConfig().getInt("advanced-weapons."+path,fallback));}
+    private double settingRange(String path,double fallback){double v=plugin.getConfig().getDouble("advanced-weapons."+path,fallback);return Double.isFinite(v)?Math.max(.1,Math.min(256,v)):fallback;}
     private double damage(String k,double fallback){
         return DamageSettings.read(plugin.getConfig(),"advanced-weapons."+k+".damage",fallback);
     }
@@ -272,7 +274,7 @@ final class GundamAdvancedWeapons implements Listener {
         if(k.equals("heavyarms"))return;
         State s=ensure(p,k);long now=Bukkit.getCurrentTick();
         if(now<s.nextToggle||now<s.nextInput)return;s.nextToggle=now+6;
-        if(k.equals("epyon")){swordAttack(p);return;}
+        if(k.equals("epyon")){long until=shotCooldowns.getOrDefault(p.getUniqueId(),Map.of()).getOrDefault("epyon-sword",0L);if(now<until)return;shotCooldowns.computeIfAbsent(p.getUniqueId(),id->new HashMap<>()).put("epyon-sword",now+settingTicks("epyon.sword-cooldown-ticks",6));swordAttack(p);return;}
         if(k.equals("freedom")){
             s.freedomMode=s.freedomMode.next(p.isSneaking());
             p.getWorld().playSound(p.getLocation(),Sound.BLOCK_PISTON_EXTEND,.75f,
@@ -283,16 +285,17 @@ final class GundamAdvancedWeapons implements Listener {
     private void swordAttack(Player p){
         Location eye=p.getEyeLocation();Vector d=eye.getDirection();
         Set<UUID> hit=new HashSet<>();
+        double reach=settingRange("epyon.sword-range",3.4);
         // A modest arc of five rays, occluded by blocks. The same victim is
         // hit at most once, even when several rays intersect it.
         for(int i=-2;i<=2;i++){
             Vector ray=d.clone().rotateAroundY(Math.toRadians(i*12));
-            RayTraceResult wall=p.getWorld().rayTraceBlocks(eye,ray,3.4,FluidCollisionMode.NEVER,true);
-            double range=wall==null?3.4:eye.toVector().distance(wall.getHitPosition());
+            RayTraceResult wall=p.getWorld().rayTraceBlocks(eye,ray,reach,FluidCollisionMode.NEVER,true);
+            double range=wall==null?reach:eye.toVector().distance(wall.getHitPosition());
             if(range<=.01)continue;
             RayTraceResult contact=p.getWorld().rayTraceEntities(eye,ray,range,.25,e->targetable(e,p));
             if(contact!=null&&contact.getHitEntity() instanceof LivingEntity target&&hit.add(target.getUniqueId()))
-                hurt(p,target,damage("epyon",1.5));
+                hurt(p,target,DamageSettings.read(plugin.getConfig(),"advanced-weapons.epyon.sword-damage",damage("epyon",1.5)));
         }
         p.getWorld().playSound(p.getLocation(),Sound.ENTITY_PLAYER_ATTACK_SWEEP,.9f,1.5f);
         Location effect=eye.clone().add(d.clone().multiply(1.6)).subtract(0,.35,0);
@@ -317,7 +320,7 @@ final class GundamAdvancedWeapons implements Listener {
                     return;
                 }
                 if(!epyonOffhand.equipped(p))return;
-                if(now<s.nextShot)return;s.nextShot=now+26;s.attackStart=now;s.hit.clear();s.pull=false;
+                if(now<s.nextShot)return;s.nextShot=now+settingTicks("epyon.rod-cooldown-ticks",26);s.attackStart=now;s.hit.clear();s.pull=false;
                 rememberShot(p,s,now);
                 s.rodMotion=s.rodSequence++ & 3;
                 p.getWorld().playSound(p.getLocation(),Sound.ENTITY_PLAYER_ATTACK_SWEEP,1.2f,.65f);
@@ -328,7 +331,7 @@ final class GundamAdvancedWeapons implements Listener {
                 if(full&&(s.progress<.98||s.cannonProgress<.98)){
                     return;
                 }
-                s.nextShot=now+(full?80:12);
+                s.nextShot=now+(full?settingTicks("freedom.full-burst-cooldown-ticks",80):settingTicks("freedom.rifle-cooldown-ticks",12));
                 rememberShot(p,s,now);
                 freedomFire(p,s,p.isSneaking()&&full);
             }
@@ -401,7 +404,7 @@ final class GundamAdvancedWeapons implements Listener {
                 .add(new Vector(0,-.09+.20*u,0)).normalize();
             Vector tangent= moving.multiply(recoil).add(resting.multiply(1-recoil));
             tangent.normalize();
-            double len=.40*deployed;
+            double len=settingRange("epyon.rod-range",5.6)/ROD_LINKS*deployed;
             Location end=joint.clone().add(tangent.clone().multiply(len));
             if(!blocked&&len>.015){
                 RayTraceResult wall=p.getWorld().rayTraceBlocks(joint,tangent,len,FluidCollisionMode.NEVER,true);
@@ -411,7 +414,7 @@ final class GundamAdvancedWeapons implements Listener {
                     if(travel>.01){
                         RayTraceResult hit=p.getWorld().rayTraceEntities(joint,tangent,travel,.24,e->targetable(e,p));
                         if(hit!=null&&hit.getHitEntity() instanceof LivingEntity target&&s.hit.add(target.getUniqueId())){
-                            hurt(p,target,damage("epyon",1.5));
+                            hurt(p,target,DamageSettings.read(plugin.getConfig(),"advanced-weapons.epyon.rod-damage",damage("epyon",1.5)));
                             if(s.pull){Vector pull=p.getLocation().toVector().subtract(target.getLocation().toVector());
                                 if(pull.lengthSquared()>.01)target.setVelocity(pull.normalize().multiply(.42).setY(.12));}
                             p.getWorld().spawnParticle(Particle.CRIT,target.getLocation().add(0,.8,0),8,.15,.2,.15,.06);
@@ -464,18 +467,18 @@ final class GundamAdvancedWeapons implements Listener {
             }
         }
         if(s.firing&&!s.overheated&&s.spin>=.95&&now>=s.nextShot){
-            s.nextShot=now+HeavyarmsCadence.interval(s.gatlingPhase++);
+            int phase=s.gatlingPhase++;int interval=plugin.getConfig().getInt("advanced-weapons.heavyarms.fire-interval-ticks",0);s.nextShot=now+(interval<=0?HeavyarmsCadence.interval(phase):interval);
             rememberShot(p,s,now);
             s.heat=Math.min(HEAT_LIMIT,s.heat+2);
             Set<UUID> hits=new HashSet<>();
-            Location endpoint=aimPoint(p,36);
+            double range=settingRange("heavyarms.range",36);Location endpoint=aimPoint(p,range);
             for(int i=0;i<2;i++){
                 int side=i==0?-1:1;
                 Location port=at(p,f,r,side*.86,1.2,.18);
                 s.casings.add(new Casing(port,r.clone().multiply(side*.18).add(new Vector(0,.13,0)),8));
             }
             for(Location muzzle:muzzles)
-                beam(p,muzzle,endpoint,36,Color.fromRGB(255,208,90),.62f,false,
+                beam(p,muzzle,endpoint,range,Color.fromRGB(255,208,90),.62f,false,
                     hits,damage("heavyarms",.5),true);
             p.getWorld().playSound(p.getLocation(),Sound.ENTITY_FIREWORK_ROCKET_BLAST,.65f,1.35f);
             if(s.heat>=HEAT_LIMIT){s.overheated=true;s.firing=false;WeaponCooldowns.show(p,"heavyarms",(long)Math.ceil((s.heat-25)/1.6));p.getWorld().playSound(p.getLocation(),Sound.BLOCK_FIRE_EXTINGUISH,.9f,.8f);}
@@ -526,14 +529,14 @@ final class GundamAdvancedWeapons implements Listener {
     }
     private void freedomFire(Player p,State s,boolean multi){
         freedom(p,s);Vector look=p.getEyeLocation().getDirection();
-        Location focus=aimPoint(p,48);
+        boolean burst=s.freedomMode.fullBurst();double range=settingRange(burst?"freedom.full-burst-range":"freedom.rifle-range",48);double lockRange=settingRange("freedom.lock-range",36);Location focus=aimPoint(p,range);
         List<LivingEntity> locks=new ArrayList<>();
         if(multi){
             Location eye=p.getEyeLocation();
-            for(Entity e:p.getWorld().getNearbyEntities(eye,36,24,36)){
+            for(Entity e:p.getWorld().getNearbyEntities(eye,lockRange,Math.min(24,lockRange),lockRange)){
                 if(!targetable(e,p))continue;
                 LivingEntity l=(LivingEntity)e;Vector delta=l.getEyeLocation().toVector().subtract(eye.toVector());
-                if(delta.lengthSquared()<.01||delta.length()>36||delta.clone().normalize().dot(look)<.70||!p.hasLineOfSight(l))continue;
+                if(delta.lengthSquared()<.01||delta.length()>lockRange||delta.clone().normalize().dot(look)<.70||!p.hasLineOfSight(l))continue;
                 locks.add(l);
             }
             locks.sort(Comparator.comparingDouble(l->l.getLocation().distanceSquared(p.getLocation())));
@@ -552,7 +555,7 @@ final class GundamAdvancedWeapons implements Listener {
             if(d.lengthSquared()>.001){d.normalize();aim(gun,gun.getLocation(),d,0,gunScale);
                 muzzle=gun.getLocation().add(d.clone().multiply(reach));}
             Color color=index<=12?Color.fromRGB(255,90,175):index<=14?Color.fromRGB(255,221,85):Color.fromRGB(110,255,125);
-            beam(p,muzzle,end,48,color,full?1.8f:1.1f,true,hit,damage("freedom",1.5),true);
+            beam(p,muzzle,end,range,color,full?1.8f:1.1f,true,hit,DamageSettings.read(plugin.getConfig(),full?"advanced-weapons.freedom.full-burst-damage":"advanced-weapons.freedom.rifle-damage",damage("freedom",1.5)),true);
         }
         p.getWorld().playSound(p.getLocation(),Sound.ENTITY_GUARDIAN_ATTACK,1.4f,full?.55f:1.15f);
     }
