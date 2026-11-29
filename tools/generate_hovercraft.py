@@ -120,14 +120,18 @@ def waverider():
         part([2.16,9.88,10.1],[13.84,10.67,14.7],"blue"),
         part([4.05,10.65,13.09],[11.95,11.39,15.82],"blueLight"),
     ])
-    seat(parts,8.0,9.68,"navy")
-    z=13.15
-    glass={
-        "from":[4.3,10.79,z],"to":[11.7,13.28,z],"shade":False,
-        "rotation":{"origin":[8,11.2,z],"axis":"x","angle":-45},
-        "faces":{f:{"texture":"#glass","uv":[0,0,16,16]} for f in ("north","south")},
-    }
-    parts.append(glass)
+    # Continuous low fuselage in place of the open pilot recess.
+    skin(parts, [(-8,5.35,10.65),(-4,4.5,11.5),(1,3.85,12.15),(6,3.1,12.9),
+                 (10,2.15,13.85),(15,2.7,13.3),(20,4.85,11.15),(22,6.6,9.4)],
+         9.5,11.32,"blue",.95)
+    skin(parts, [(-4,5.8,10.2),(0,5.2,10.8),(5,4.4,11.6),
+                 (11,3.75,12.25),(14,4.75,11.25),(16,6.1,9.9)],
+         11.25,12.04,"blueLight",.85)
+    parts.append(part([5.2,11.90,5.0],[10.8,12.36,10.2],"navy",([8,12.05,7.6],"x",22.5)))
+    pair(parts,[2.45,10.43,15.10],[4.05,11.05,16.2],"gold",([3.25,10.74,15.65],"y",22.5))
+    pair(parts,[-.8,8.95,4.1],[2.25,9.82,12.6],"white",([.72,9.39,8.35],"y",22.5))
+    pair(parts,[.42,10.05,-13.76],[3.95,11.70,-12.58],"red")
+    pair(parts,[.15,10.23,-13.89],[3.95,11.03,-13.65],"redLight")
     return parts
 
 
@@ -169,7 +173,10 @@ def base_jabber():
 
 
 def barrel(parts, cx, cy, r, start, end, material):
-    for left, right, height in ((-.93,-.67,.67),(-.67,.67,.93),(.67,.93,.67)):
+    for index in range(8):
+        left = index / 4 - 1
+        right = left + .25
+        height = math.sqrt(1 - ((left + right) / 2) ** 2)
         pts=[cx+r*left,cy-r*height,start],[cx+r*right,cy+r*height,end]
         parts.append(part(*([round(x,4) for x in point] for point in pts),material))
 
@@ -177,26 +184,38 @@ def barrel(parts, cx, cy, r, start, end, material):
 def dendrobium():
     parts=[]
     skin(parts,[(-16,2,14),(-12,-.9,16.9),(-3,-3.7,19.7),(8,-3.1,19.1),
-                (16,-.7,16.7),(22,2,14)],5.3,9.1,"deck",1.0)
+                (14,-.7,16.7),(18,3.7,12.3)],6.02,9.1,"deck",1.0)
     skin(parts,[(-13,-2,18),(-7,-3.3,19.3),(0,-3.5,19.5),(9,-2.1,18.1),
                 (16,.4,15.6)],8.92,11.43,"charcoal",1.15)
-    # Outer white binders with recessed gray missile bays.
-    for zl,zh,x0,x1 in [(-14,-8,-12,-3.8),(-7.7,-1.6,-14.5,-3.5),
-                        (-1.3,5.3,-15.8,-3.0),(5.65,12.4,-15.9,-2.65),
-                        (12.74,19.6,-14.2,-2.0)]:
-        mid=(zl+zh)*.5
-        skin(parts,[(zl,x0+.92,x1-.43),(zl+1.15,x0,x1),(zh-1,x0,x1),(zh,x0+.78,x1-.5)],
-             11.85,15.42,"white",.83,mirrored=True)
-        skin(parts,[(zl+.56,x0+.92,x1-.65),(zl+1.4,x0+.55,x1-.5),
-                    (zh-1.35,x0+.55,x1-.5),(zh-.56,x0+.88,x1-.75)],
-             15.37,16.25,"white",.9,mirrored=True)
-        pair(parts,[x0+.65,11.09,zl+.92],[x1-.58,12.0,zh-.65],"deck")
-        pair(parts,[x0+.54,12.45,zh-.36],[x1-.47,13.93,zh+.14],"alloy")
-        pair(parts,[x0+.86,12.67,zh+.1],[x1-.85,13.69,zh+.30],"charcoal")
-        for j in range(3):
-            xx=x0+1.28+j*(x1-x0-2.3)/3
-            pair(parts,[round(xx,3),12.93,zh+.28],[round(xx+.57,3),13.36,zh+.39],"gold")
-        pair(parts,[x0+.87,16.21,mid],[x1-.61,16.3,mid+.16],"silver")
+    # Each binder is a single swept shell. Its inboard shoulder sits high,
+    # while the leading edge drops toward the outer tip.
+    binder=[(-14,-9.8,5.05),(-10,-13.7,5.5),(-4,-15.75,5.7),
+            (7,-15.85,5.8),(14,-14.15,5.9),(18,-10.75,5.8),(20,-6.9,4.7)]
+    skin(parts,binder,13.15,17.02,"white",.83,mirrored=True)
+    skin(parts,[(z,lo+.75,hi-.45) for z,lo,hi in binder],16.91,17.72,"white",.85,mirrored=True)
+    skin(parts,[(z,lo+.5,hi-.15) for z,lo,hi in binder[1:-1]],12.35,13.25,"alloy",.95,mirrored=True)
+    # Canted front faces and inset dark missile doors under the white lip.
+    for x0,x1,z,y in ((-14.05,-9.8,16.35,13.48),(-9.8,-4.77,19.4,14.0),
+                       (-4.77,.39,21.03,14.47),(.39,5.6,21.17,14.75)):
+        origin=[(x0+x1)/2,y,z]
+        rotation=(origin,"x",-22.5)
+        pair(parts,[x0-.12,y-1.62,z-2.7],[x1+.12,y+1.72,z+.20],"alloy",rotation)
+        pair(parts,[x0+.14,y-1.52,z+.19],[x1-.14,y+1.40,z+.44],"navy",rotation)
+        pair(parts,[x0+.14,y-1.52,z+.42],[x1-.14,y-.94,z+.53],"deck",rotation)
+        for x in (x0+.35,(x0+x1)/2,x1-.35):
+            pair(parts,[x-.14,y-1.31,z+.43],[x+.14,y+1.31,z+.56],"silver",rotation)
+        for x in (x0+.82,x0+1.32,x0+1.82):
+            for dy in (-.52,.02):
+                pair(parts,[x,y+dy,z+.44],[x+.21,y+dy+.26,z+.56],"gold",rotation)
+        pair(parts,[x0-.12,y+1.24,z-2.6],[x1+.12,y+1.87,z+.56],"white",rotation)
+    skin(parts,[(-12,-8.11,5),(-9,-11.6,5.19),(-2,-13.27,5.48),
+                (6,-13.31,5.69),(12,-11.82,5.66),(17,-8.6,5.37)],
+         17.63,18.22,"white",.92,mirrored=True)
+    for x0,x1,z in ((-10.4,4.65,-8.55),(-12.32,4.95,.9),(-10.4,5.1,10.08)):
+        pair(parts,[x0,18.20,z],[x1,18.28,z+.21],"silver")
+    pair(parts,[2.72,17.96,-10.2],[5.62,19.09,16.0],"white",([4.1,17.96,2.6],"z",22.5))
+    pair(parts,[-8.8,17.32,-7.6],[-7.2,20.34,-2.0],"white",([-8.0,17.32,-4.7],"x",-22.5))
+    pair(parts,[-8.49,19.88,-7.23],[-7.51,20.55,-2.54],"silver",([-8.0,17.32,-4.7],"x",-22.5))
     pair(parts,[-11.7,7.1,-16],[-3.9,10.7,-11.5],"charcoal")
     for cx in (-7.7,23.7):
         intake(parts,cx,8.95,-15.79,6.1,2.4,-1)
@@ -225,12 +244,23 @@ def dendrobium():
     barrel(parts,-9,8.1,1.12,29.55,29.83,"black")
     for z in (13.1,18.95,24.7):
         barrel(parts,-9,8.1,1.62,z,z+.33,"silver")
-    barrel(parts,24,8.23,3.55,2,13.75,"alloy")
-    barrel(parts,24,8.23,3.28,13.7,17.5,"white")
-    barrel(parts,24,8.23,2.82,17.47,17.75,"deck")
-    barrel(parts,24,8.23,2.28,17.72,17.83,"navy")
-    barrel(parts,24,8.23,1.09,17.81,17.98,"charcoal")
-    parts.append(part([23.38,7.84,17.94],[24.62,8.62,18.02],"blueLight"))
+    barrel(parts,23.2,10.15,3.31,-3.0,12.0,"alloy")
+    barrel(parts,23.2,10.15,3.68,11.92,18.1,"white")
+    barrel(parts,23.2,10.15,4.15,17.75,19.96,"white")
+    barrel(parts,23.2,10.15,3.82,19.83,20.06,"silver")
+    barrel(parts,23.2,10.15,3.11,20.03,20.22,"navy")
+    barrel(parts,23.2,10.15,1.95,20.20,20.34,"charcoal")
+    barrel(parts,23.2,10.15,.65,20.31,20.43,"alloy")
+    for offset in (-1.6,0,1.6):
+        parts.append(part([23.08+offset,9.91,20.29],[23.32+offset,10.49,20.44],"silver"))
+    # Light underslung booster casings give the white upper hull a second tier.
+    for x in (-3.5,19.5):
+        barrel(parts,x,8.0,1.95,-13.15,-3.55,"white")
+        barrel(parts,x,8.0,1.64,-13.42,-12.85,"metal")
+        barrel(parts,x,8.0,1.00,-13.53,-13.40,"navy")
+        barrel(parts,x,8.0,.47,-13.58,-13.50,"thruster")
+    pair(parts,[-7.6,8.85,1.2],[2.85,11.96,11.7],"white")
+    pair(parts,[-6.6,7.97,3.1],[-4.6,9.25,13.4],"silver",([-5.6,8.9,8.25],"y",-22.5))
     pair(parts,[-1.95,6.4,-10],[-.44,9.42,2.55],"white")
     pair(parts,[.64,8.2,2],[3.12,11.45,12],"white")
     pair(parts,[1.8,9.2,10],[4.35,11.31,14.84],"white")
@@ -241,14 +271,26 @@ def dendrobium():
         part([6.7,11.39,15.6],[9.3,11.78,16.65],"navy"),
         part([1.8,9.1,-7.7],[14.2,11.38,2.35],"alloy"),
     ])
-    seat(parts,7.9,9.46,"navy")
+    skin(parts,[(-11,4.7,11.3),(-5,3.2,12.8),(3,2.7,13.3),(9,3.0,13.0),
+                (13,4.5,11.5),(17,5.1,10.9)],10.6,12.64,"white",.88)
+    skin(parts,[(3,5.5,10.5),(8,4.9,11.1),(12,4.6,11.4),(15.3,5.65,10.35)],
+         12.20,13.45,"blue",.84)
+    pair(parts,[2.33,10.43,12.78],[6.52,12.74,16.85],"white",([4.42,11.58,14.81],"y",22.5))
+    parts.append(part([6.67,11.44,15.85],[9.33,12.27,17.14],"red"))
+    parts.append(part([7.02,12.20,14.66],[8.98,12.84,16.93],"gold"))
+    # The small central craft sits between the tall white binders.
+    skin(parts,[(13.9,4.6,11.4),(16.9,4.9,11.1),(19.8,5.1,10.9),(22,6.5,9.5)],
+         11.5,13.45,"white",.9)
+    skin(parts,[(14.7,5.8,10.2),(17.5,5.55,10.45),(20.6,6.18,9.82),(21.3,6.8,9.2)],
+         13.3,14.98,"blue",.8)
+    parts.append(part([6.88,13.52,19.36],[9.12,14.28,21.1],"navy",([8,13.9,20.1],"x",-22.5)))
+    parts.append(part([7.0,11.35,21.15],[9.0,12.03,22.43],"red"))
+    pair(parts,[5.32,12.85,19.96],[6.42,13.17,21.23],"gold",([5.9,13,20.59],"y",-22.5))
     return parts
 
 
-def encode(name, elements):
+def encode(elements):
     textures = {"0": "funnel:item/hover_vehicle_palette"}
-    if name == "waverider":
-        textures["glass"] = "funnel:item/hover_cockpit_glass"
     model = {
         "parent": "minecraft:block/block", "textures": textures, "elements": elements,
         "display": {"fixed": {"rotation": [0, 180, 0]},
@@ -264,7 +306,7 @@ def main():
     for builder in (waverider, base_jabber, dendrobium):
         name = builder.__name__.replace("base_jabber", "basejabber")
         file = PACK / (name + "_hull.json")
-        content = encode(name, builder())
+        content = encode(builder())
         if args.check:
             if file.read_text() != content:
                 raise SystemExit(f"Regenerate {file}")

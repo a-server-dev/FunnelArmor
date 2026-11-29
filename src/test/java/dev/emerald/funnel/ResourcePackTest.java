@@ -370,26 +370,23 @@ class ResourcePackTest {
     }
 
 
-    @Test void everyGroundHoverHullHasAnOpenSeatVolumeWithoutARoof() throws Exception {
+    @Test void enclosedHoverHullsCoverThePilotWithoutAnAddedGlassCanopy() throws Exception {
         for (String id : java.util.List.of("waverider", "dendrobium", "basejabber")) {
             var path = java.nio.file.Path.of("resourcepack/assets/funnel/models/item", id + "_hull.json");
             var model = com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(path)).getAsJsonObject();
-            int panes = 0;
+            boolean hasBuiltInFairing = false;
             for (var value : model.getAsJsonArray("elements")) {
                 var element = value.getAsJsonObject();
-                if (element.getAsJsonObject("faces").entrySet().stream().anyMatch(face -> "#glass".equals(
-                        face.getValue().getAsJsonObject().get("texture").getAsString()))) panes++;
-                for (double seatZ : id.equals("basejabber") ? new double[]{8, 8 - 1.5 / 2.12 * 16} : new double[]{8}) {
-                    var from = element.getAsJsonArray("from");
-                    var to = element.getAsJsonArray("to");
-                    boolean aboveSeat = from.get(0).getAsDouble() < 8 && to.get(0).getAsDouble() > 8
-                            && from.get(2).getAsDouble() < seatZ && to.get(2).getAsDouble() > seatZ
-                            && to.get(1).getAsDouble() > 15;
-                    assertFalse(aboveSeat, id + " must have an open seat above the armor");
-
-                }
+                assertFalse(element.getAsJsonObject("faces").entrySet().stream().anyMatch(face ->
+                        "#glass".equals(face.getValue().getAsJsonObject().get("texture").getAsString())), id);
+                var from = element.getAsJsonArray("from");
+                var to = element.getAsJsonArray("to");
+                if (from.get(0).getAsDouble() <= 6 && to.get(0).getAsDouble() >= 10
+                        && from.get(2).getAsDouble() <= 8 && to.get(2).getAsDouble() >= 8
+                        && to.get(1).getAsDouble() >= 12 && to.get(1).getAsDouble() <= 14)
+                    hasBuiltInFairing = true;
             }
-            assertEquals(id.equals("waverider") ? 1 : 0, panes, id);
+            assertEquals(!id.equals("basejabber"), hasBuiltInFairing, id);
         }
     }
 

@@ -20,6 +20,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Transformation;
 import org.bukkit.util.Vector;
 import org.joml.Quaternionf;
@@ -51,6 +53,8 @@ final class GroundHoverMounts {
     private static final int DESCENT_TICKS = 20;
     private static final double REAR_OFFSET = 1.5;
     private static final double BOARDING_REACH_SQUARED = 5.5 * 5.5;
+    private static final int RIDER_CONCEALMENT_TICKS = 5;
+    private final JavaPlugin plugin;
     private final NamespacedKey marker;
     private final Map<UUID, Ride> rides = new HashMap<>();
 
@@ -63,6 +67,8 @@ final class GroundHoverMounts {
         final long summoned;
         float yaw;
         boolean ridden;
+        Player pilot;
+        Player passenger;
 
         Ride(ArmorStand seat, ItemDisplay hull, Kind kind, ArmorStand rear, Interaction rearBoarding,
                 long summoned, float yaw) {
@@ -77,6 +83,7 @@ final class GroundHoverMounts {
     }
 
     GroundHoverMounts(JavaPlugin plugin) {
+        this.plugin = plugin;
         marker = new NamespacedKey(plugin, "wave_rider");
         for (var world : Bukkit.getWorlds()) {
             for (var entity : world.getEntitiesByClasses(ItemDisplay.class, ArmorStand.class, Interaction.class)) {
@@ -159,7 +166,11 @@ final class GroundHoverMounts {
             if (ride.ridden && player.getVehicle() == null && ride.rear.getPassengers().isEmpty()
                     && ride.rear.getWorld() == player.getWorld()
                     && player.getLocation().distanceSquared(ride.rear.getLocation()) <= 12.25
-                    && clearance(ride.rear.getLocation())) ride.rear.addPassenger(player);
+                    && clearance(ride.rear.getLocation()) && ride.rear.addPassenger(player)) {
+                reveal(ride.passenger);
+                ride.passenger = player;
+                conceal(player);
+            }
             return true;
         }
         return false;
@@ -188,6 +199,10 @@ final class GroundHoverMounts {
                 || player.getLocation().distanceSquared(ride.seat.getLocation()) > BOARDING_REACH_SQUARED
                 || !player.hasLineOfSight(ride.seat) || !clearance(ride.seat.getLocation())) return;
         ride.ridden = ride.seat.addPassenger(player);
+        if (ride.ridden) {
+            ride.pilot = player;
+            conceal(player);
+        }
     }
 
     @SuppressWarnings("removal")
@@ -207,6 +222,15 @@ final class GroundHoverMounts {
         Location center = ride.seat.getLocation();
         double bank = 0;
         if (ride.ridden) {
+            refreshLocalConcealment(player);
+            if (ride.passenger != null) {
+                if (ride.rear.equals(ride.passenger.getVehicle())) {
+                    refreshLocalConcealment(ride.passenger);
+                } else {
+                    reveal(ride.passenger);
+                    ride.passenger = null;
+                }
+            }
             var input = player.getCurrentInput();
             if (input.isSneak()) {
                 clear(owner);
@@ -282,9 +306,47 @@ final class GroundHoverMounts {
         return true;
     }
 
+    private void conceal(Player rider) {
+        for (Player observer : Bukkit.getOnlinePlayers()) hideFrom(observer, rider);
+        refreshLocalConcealment(rider);
+    }
+
+    private void hideFrom(Player observer, Player rider) {
+        if (rider != null && !rider.equals(observer) && rider.isVisibleByDefault()) {
+            observer.hideEntity(plugin, rider);
+        }
+    }
+
+    void concealFromNewObserver(Player observer) {
+        for (Ride ride : rides.values()) {
+            hideFrom(observer, ride.pilot);
+            hideFrom(observer, ride.passenger);
+        }
+    }
+
+    private static void refreshLocalConcealment(Player rider) {
+        // Paper's viewer visibility cannot hide the local player's own skin.
+        // A short effect fades on dismount and leaves existing invisibility alone.
+        var effect = rider.getPotionEffect(PotionEffectType.INVISIBILITY);
+        if (effect == null && rider.isInvisible()) return;
+        if (effect != null && (effect.isInfinite() || effect.getDuration() > 2
+                || effect.getAmplifier() != 0 || effect.isAmbient() || effect.hasParticles() || effect.hasIcon())) return;
+        rider.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY,
+                RIDER_CONCEALMENT_TICKS, 0, false, false, false));
+    }
+
+    private void reveal(Player rider) {
+        if (rider == null || !rider.isVisibleByDefault()) return;
+        for (Player observer : Bukkit.getOnlinePlayers()) {
+            if (!observer.equals(rider)) observer.showEntity(plugin, rider);
+        }
+    }
+
     void clear(UUID owner) {
         Ride ride = rides.remove(owner);
         if (ride == null) return;
+        reveal(ride.pilot);
+        reveal(ride.passenger);
         ride.seat.eject();
         ride.seat.remove();
         ride.hull.remove();

@@ -32,6 +32,7 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractAtEntityEvent;
 import org.bukkit.event.player.PlayerItemHeldEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.EquipmentSlot;
@@ -419,6 +420,7 @@ final class GundamFieldEquipment implements Listener {
         mounts.clear(player.getUniqueId());
     }
 
+    @EventHandler public void onJoin(PlayerJoinEvent event) { mounts.concealFromNewObserver(event.getPlayer()); }
     @EventHandler public void onQuit(PlayerQuitEvent event) { clear(event.getPlayer()); }
     @EventHandler public void onDeath(PlayerDeathEvent event) { clear(event.getEntity()); }
     @EventHandler public void onWorldChange(PlayerChangedWorldEvent event) { clear(event.getPlayer()); }
