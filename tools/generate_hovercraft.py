@@ -104,6 +104,14 @@ def waverider():
                    (22,5.55,10.45,10.20,10.48),(27,6.58,9.42,9.41,9.76),
                    (31.7,7.67,8.33,8.86,8.97)],"redLight",.72)
 
+    # Broad red leading flaps flare at the wing roots before narrowing at midspan.
+    profile(parts,[(-10.3,-14.6,-13.33,7.54,8.16),(-6.6,-13.0,-11.75,7.54,8.20),
+                   (-2.2,-9.84,-7.61,7.55,8.29),(2.5,-6.91,-3.02,7.56,8.63),
+                   (7.1,-3.96,.54,7.60,9.02),(9.8,-1.0,1.83,7.62,8.83)],
+            "red",.85,mirrored=True)
+    pair(parts,[-5.46,8.40,1.7],[-2.64,8.61,6.75],"redLight",([-4,8.51,4.17],"y",22.5))
+    pair(parts,[-2.27,7.02,6.62],[1.82,8.12,11.12],"deck",([-.21,7.59,8.89],"y",22.5))
+
     # Faceted blue chest over a dark frame. The rim steps down toward the nose.
     profile(parts,[(-5,4.2,11.8,10,12.3),(0,3.15,12.85,10,13.6),
                    (6,2.45,13.55,9.95,15.24),(12,2.8,13.2,10.06,14.98),
@@ -138,6 +146,13 @@ def waverider():
         parts.append(part([x-1.12,13.74,-14.56],[x+1.12,14.12,-14.31],"thruster"))
     pair(parts,[.05,16.1,-13.3],[.89,21.95,-8.19],"charcoal",([.46,16.17,-11.2],"z",22.5))
     pair(parts,[.065,21.53,-13.12],[.87,22.05,-8.49],"redLight",([.46,16.17,-11.2],"z",22.5))
+
+    # Angular cheek plates and gold/black exhaust hardware under the red tail fairings.
+    pair(parts,[-1.82,14.15,-8.6],[-1.47,17.30,-4.2],"white",([-1.65,15.7,-6.4],"x",-22.5))
+    pair(parts,[-1.33,16.5,-10.55],[-.72,18.15,-7.25],"white",([-.99,17.15,-8.9],"x",22.5))
+    pair(parts,[.73,12.89,-14.61],[4.0,14.91,-14.42],"gold")
+    pair(parts,[1.08,13.2,-14.79],[3.54,14.58,-14.58],"black")
+    pair(parts,[1.58,13.47,-14.93],[3.09,14.32,-14.74],"thruster")
 
     # The offset rifle rides on a dark articulated frame over the chest.
     parts.extend([
@@ -236,6 +251,15 @@ def dendrobium():
     pair(parts,[-8.20,26.23,-5.86],[-6.68,29.45,-1.66],"white",([-7.44,26.23,-3.76],"x",-22.5))
     pair(parts,[-8.03,28.47,-5.66],[-6.84,29.64,-2.04],"silver",([-7.44,26.23,-3.76],"x",-22.5))
 
+    # Armor plates across the closed hatches give the weapon banks separate,
+    # beveled faces and exposed hinge lines between the inner and outer shells.
+    pair(parts,[-7.48,21.32,14.18],[3.71,24.61,15.04],"white",([-1.6,22.83,14.65],"z",-22.5))
+    pair(parts,[-8.22,21.6,13.55],[-6.94,24.14,14.45],"silver",([-7.51,22.8,14.02],"x",-22.5))
+    pair(parts,[-13.49,19.98,11.82],[-8.58,22.99,13.16],"white",([-10.87,21.55,12.58],"z",22.5))
+    pair(parts,[-12.72,19.78,12.62],[-9,20.22,13.22],"alloy",([-10.87,21.55,12.58],"z",22.5))
+    for x in (-6.55,-3.45,1.12):
+        pair(parts,[x,25.56,11.12],[x+.22,25.76,12.02],"silver")
+
     # Angled pylons support the containers on either side of the open saddle.
     pair(parts,[-6.52,11.15,-10.66],[2.26,21.5,-1.26],"deck")
     pair(parts,[-7.12,13.75,-7.14],[-2.9,21.1,4.7],"alloy",([-5.0,17.2,-1.15],"z",22.5))
@@ -256,6 +280,14 @@ def dendrobium():
         part([6.87,7.23,14.05],[9.13,9.2,15.6],"red"),
         part([7.26,9.04,14.34],[8.74,9.33,15.47],"gold"),
     ])
+
+    # Armored rails and the folded lower manipulator claws frame the pilot.
+    pair(parts,[1.0,8.72,7.3],[3.42,12.21,13.14],"white",([2.21,10.41,10.2],"y",-22.5))
+    pair(parts,[2.18,9.04,10.65],[4.08,10.2,13.09],"silver")
+    pair(parts,[-6.59,7.24,3.0],[-3.36,10.34,9.33],"white",([-4.98,8.9,6.2],"x",-22.5))
+    pair(parts,[-7.05,5.78,8.12],[-5.43,8.26,12.61],"alloy",([-6.24,7.04,10.3],"x",-22.5))
+    pair(parts,[-6.99,5.0,11.41],[-5.45,6.88,13.72],"white",([-6.22,6,12.39],"x",22.5))
+    pair(parts,[-7.28,5.68,10.3],[-6.95,7.66,12.63],"deck",([-7.1,6.72,11.6],"x",-22.5))
 
     # Port cannon tip and center are shared with GroundHoverMounts.cannonMuzzle.
     barrel(parts,-9.65,12.3,2.42,-3.1,8.93,"silver")
@@ -283,6 +315,11 @@ def dendrobium():
         barrel(parts,x,8.29,.72,-14.85,-14.72,"thruster")
     pair(parts,[-6.46,5.7,-13.5],[-3.68,8.37,-2.68],"white",([-5.06,6.83,-8.2],"x",22.5))
     pair(parts,[-8.32,5.36,-11.7],[-5.9,7.28,-1.74],"silver",([-7.12,6.31,-6.7],"y",-22.5))
+    for x in (-7.38,23.38):
+        barrel(parts,x,12.4,2.63,-14.83,-10.1,"alloy")
+        barrel(parts,x,12.4,2.48,-15.11,-14.68,"red")
+        barrel(parts,x,12.4,1.75,-15.32,-15.07,"charcoal")
+        barrel(parts,x,12.4,.61,-15.45,-15.21,"thruster")
     return parts
 
 
