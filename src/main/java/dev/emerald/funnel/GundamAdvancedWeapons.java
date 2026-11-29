@@ -103,7 +103,7 @@ final class GundamAdvancedWeapons implements Listener {
     }
     private static List<Component> epyonLore(){
         return List.of(Component.text("§a左クリック: ビームソード攻撃"),
-            Component.text("§eしゃがみ右クリック: 盾装着 / 収納"),
+            Component.text("§e持ち替えキー: 盾装着 / 収納"),
             Component.text("§7盾装着中の右クリック: ヒートロッド攻撃"));
     }
     private void migrateEpyon(Player p){
@@ -244,13 +244,7 @@ final class GundamAdvancedWeapons implements Listener {
         Player p=e.getPlayer();String k=kind(p);if(k.isEmpty())return;
         Action a=e.getAction();boolean left=a==Action.LEFT_CLICK_AIR||a==Action.LEFT_CLICK_BLOCK;
         boolean right=a==Action.RIGHT_CLICK_AIR||a==Action.RIGHT_CLICK_BLOCK;
-        if(e.getHand()!=EquipmentSlot.HAND){
-            if(k.equals("epyon")&&right&&epyonOffhand.equipped(p)){
-                e.setUseItemInHand(Event.Result.DENY);e.setUseInteractedBlock(Event.Result.DENY);e.setCancelled(true);
-                if(enabled(k))use(p,k);
-            }
-            return;
-        }
+        if(e.getHand()!=EquipmentSlot.HAND)return;
         if(!left&&!right)return;
         if(k.equals("heavyarms")&&right&&enabled(k)){
             // Allow the vanilla use-item state, not block interaction. The
@@ -265,6 +259,26 @@ final class GundamAdvancedWeapons implements Listener {
         if(!enabled(k))return;
         if(left)left(p,k);else use(p,k);
     }
+    // Handle the key before the temporary shield's inventory swap protection.
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onSwap(PlayerSwapHandItemsEvent event) {
+        Player player = event.getPlayer();
+        if (player.isDead() || !kind(player).equals("epyon") || !enabled("epyon")) return;
+        event.setCancelled(true);
+        State state = ensure(player, "epyon");
+        long now = Bukkit.getCurrentTick();
+        if (now < state.nextInput) return;
+        state.nextInput = now + 6;
+        state.nextToggle = now + 6;
+        if (epyonOffhand.equipped(player)) {
+            epyonOffhand.restore(player);
+            state.attackStart = -1;
+            state.hit.clear();
+        } else {
+            epyonOffhand.equip(player);
+        }
+    }
+
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=false)
     public void onSwing(PlayerArmSwingEvent e){
         if(e.getHand()!=EquipmentSlot.HAND)return;
@@ -311,14 +325,6 @@ final class GundamAdvancedWeapons implements Listener {
         if(now<s.nextInput||now-previous<=5)return;s.nextInput=now+6;s.nextToggle=now+6;
         switch(k){
             case "epyon"->{
-                if(p.isSneaking()){
-                    if(epyonOffhand.equipped(p)){
-                        epyonOffhand.restore(p);s.attackStart=-1;s.hit.clear();
-                    }else{
-                        epyonOffhand.equip(p);
-                    }
-                    return;
-                }
                 if(!epyonOffhand.equipped(p))return;
                 if(now<s.nextShot)return;s.nextShot=now+settingTicks("epyon.rod-cooldown-ticks",26);s.attackStart=now;s.hit.clear();s.pull=false;
                 rememberShot(p,s,now);

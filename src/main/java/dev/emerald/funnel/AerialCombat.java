@@ -28,6 +28,7 @@ import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.block.Action;
 import org.bukkit.inventory.EquipmentSlot;
@@ -131,7 +132,7 @@ final class AerialCombat implements Listener {
         meta.getPersistentDataContainer().set(formKey, PersistentDataType.STRING, form);
         if (material == Material.SHIELD)
             meta.lore(List.of(Component.text("§7右クリック長押し: 盾を構えて防御"),
-                    Component.text("§7しゃがみ右クリック: 収納")));
+                    Component.text("§7持ち替えキー: 収納")));
         else
             meta.lore(List.of(Component.text("§7初回右クリック: チャージ / 以降5回右クリックで射撃"),
                     Component.text("§7しゃがみ右クリック: 収納")));
@@ -157,14 +158,11 @@ final class AerialCombat implements Listener {
             inv.setItemInOffHand(device());
     }
     private void retractShield(Player player, State st) {
-        if (isForm(player.getInventory().getItemInOffHand(), Material.SHIELD))
-            player.getInventory().setItemInOffHand(device());
         changeMode(player, st, Mode.FREE);
         restoreForms(player);
     }
 
     private boolean main(Player p) { return isAerial(p.getInventory().getItemInMainHand()); }
-    private boolean off(Player p) { return isAerial(p.getInventory().getItemInOffHand()); }
 
     private ItemStack device() {
         ItemStack item = new ItemStack(Material.LEATHER_HORSE_ARMOR);
@@ -172,8 +170,8 @@ final class AerialCombat implements Listener {
         meta.displayName(Component.text("§b◆ エアリアル GUNDビット（11基）"));
         meta.lore(List.of(
                 Component.text("§7メインハンド: 11基が不規則に飛行し敵対Mobを自律射撃"),
-                Component.text("§7オフハンド右クリック: 盾に変形 / 長押しでガード"),
-                Component.text("§7盾を収納: しゃがみ＋オフハンド右クリック"),
+                Component.text("§7持ち替えキー: 盾に変形 / 収納"),
+                Component.text("§7盾の右クリック長押し: ガード"),
                 Component.text("§7メインハンド＋しゃがみ右クリック: ライフル変形/解除"),
                 Component.text("§7ライフル中右クリック: チャージ後5発手動射撃")));
         meta.setItemModel(new NamespacedKey("funnel", "aerial_v2_bit_01"));
@@ -337,6 +335,26 @@ final class AerialCombat implements Listener {
         restoreForms(e.getEntity());
     }
 
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onSwap(PlayerSwapHandItemsEvent event) {
+        Player player = event.getPlayer();
+        if (player.isDead() || !main(player) || !plugin.getConfig().getBoolean("aerial.enabled", true)) return;
+        event.setCancelled(true);
+        State st = state(player.getUniqueId());
+        if (tick - st.lastToggle < 5) return;
+        st.lastToggle = tick;
+        if (st.mode == Mode.SHIELD) {
+            retractShield(player, st);
+        } else if (tick < st.shieldCooldown) {
+            player.sendActionBar(Component.text("§c盾クールダウン: " + (st.shieldCooldown - tick) + "t"));
+        } else {
+            if (st.mode == Mode.RIFLE) endRifle(player, st);
+            changeMode(player, st, Mode.SHIELD);
+            st.health = new BarrierDurability.State(0, 0);
+            player.getInventory().setItemInMainHand(shieldItem());
+        }
+    }
+
     // Bukkit may pre-cancel RIGHT_CLICK_AIR when vanilla has no use action
     // (such as leather horse armor). Never ignore such events for controllers.
     @EventHandler(priority = EventPriority.HIGHEST)
@@ -344,50 +362,19 @@ final class AerialCombat implements Listener {
         if (e.getAction() != Action.RIGHT_CLICK_AIR && e.getAction() != Action.RIGHT_CLICK_BLOCK)
             return;
         if (!plugin.getConfig().getBoolean("aerial.enabled", true)) return;
-        if (e.getHand() != EquipmentSlot.HAND && e.getHand() != EquipmentSlot.OFF_HAND)
-            return;
+        if (e.getHand() != EquipmentSlot.HAND) return;
         Player player = e.getPlayer();
         UUID id = player.getUniqueId();
         State previous = active.get(id);
-        ItemStack heldOff = player.getInventory().getItemInOffHand();
         ItemStack heldMain = player.getInventory().getItemInMainHand();
-
-        // A deployed native SHIELD must receive ordinary right clicks to raise
-        // the arm and block. Intercept only the deliberate sneak+right-click
-        // retraction gesture; never cancel the normal shield-use packet.
-        if (previous != null && previous.mode == Mode.SHIELD
-                && isForm(heldOff, Material.SHIELD)) {
-            if (e.getHand() == EquipmentSlot.HAND) return;
-            if (!player.isSneaking()) return;
-            e.setCancelled(true);
-            if (tick - previous.lastToggle < 5) return;
-            previous.lastToggle = tick;
-            retractShield(player,previous);
-            return;
-        }
-        boolean mainHand = e.getHand() == EquipmentSlot.HAND;
+        // Let the native main-hand shield handle holding and releasing right click.
+        if (isForm(heldMain, Material.SHIELD)) return;
         AerialInputRouting.Intent intent = AerialInputRouting.route(
-                mainHand, main(player), off(player), player.isSneaking(),
-                previous != null && previous.mode == Mode.RIFLE);
+                main(player), player.isSneaking(), previous != null && previous.mode == Mode.RIFLE);
         if (intent == AerialInputRouting.Intent.NONE) return;
         e.setCancelled(true);
         State st = state(id);
         switch (intent) {
-            case SHIELD_TOGGLE -> {
-                if (tick - st.lastToggle < 5) return;
-                st.lastToggle = tick;
-                if (st.mode == Mode.SHIELD) {
-                    retractShield(player,st);
-                } else if (tick < st.shieldCooldown) {
-                    player.sendActionBar(Component.text("§c盾クールダウン: " + (st.shieldCooldown-tick) + "t"));
-                } else if (off(player)) {
-                    if (st.mode == Mode.RIFLE) endRifle(player, st);
-                    changeMode(player, st, Mode.SHIELD);
-                    st.health = new BarrierDurability.State(0,0);
-                    ItemStack shield = shieldItem();
-                    player.getInventory().setItemInOffHand(shield);
-                }
-            }
             case RIFLE_TOGGLE -> {
                 if (tick - st.lastToggle < 5) return;
                 st.lastToggle = tick;
@@ -479,7 +466,7 @@ final class AerialCombat implements Listener {
                     bitScale(i)));
         }
         // Assembled items are now carried in the player's actual hands:
-        // SHIELD in offhand / BOW in main hand. Do not spawn another floating
+        // SHIELD or BOW in the main hand. Do not spawn another floating
         // shield or rifle model, which would double-render the equipment.
         if (st.assembled != null && st.assembled.isValid()) st.assembled.remove();
         st.assembled = null;
@@ -648,8 +635,8 @@ final class AerialCombat implements Listener {
 
     private boolean shieldReady(Player p, State st) {
         return st.mode == Mode.SHIELD &&
-                isForm(p.getInventory().getItemInOffHand(),Material.SHIELD) &&
-                p.isBlocking() &&
+                isForm(p.getInventory().getItemInMainHand(),Material.SHIELD) &&
+                p.isBlocking() && p.getActiveItemHand() == EquipmentSlot.HAND &&
                 tick-st.started >= intCfg("assembly-ticks",10,1);
     }
     private boolean fromFront(Player p, Location source) {
@@ -699,16 +686,16 @@ final class AerialCombat implements Listener {
         rifleCooldowns.values().removeIf(until -> until <= tick);
         for (UUID id : new ArrayList<>(active.keySet())) {
             Player p=Bukkit.getPlayer(id);
-            if (p==null || !p.isOnline() || p.isDead() || (!main(p) && !off(p))) {
+            if (p==null || !p.isOnline() || p.isDead() || !main(p)) {
                 clear(id); continue;
             }
             State st=active.get(id);
             if (st.mode==Mode.RIFLE && !isForm(p.getInventory().getItemInMainHand(),Material.BOW)) endRifle(p, st);
-            if (st.mode==Mode.SHIELD && !isForm(p.getInventory().getItemInOffHand(),Material.SHIELD))
+            if (st.mode==Mode.SHIELD && !isForm(p.getInventory().getItemInMainHand(),Material.SHIELD))
                 retractShield(p, st);
         }
         for (Player p : Bukkit.getOnlinePlayers()) {
-            if (p.isDead() || (!main(p) && !off(p))) continue;
+            if (p.isDead() || !main(p)) continue;
             State st=state(p.getUniqueId());
             ensureDisplays(p,st);
             animate(p,st);
@@ -722,7 +709,7 @@ final class AerialCombat implements Listener {
             }
             if (shieldReady(p,st)) {
                 projectiles(p,st);
-            } else if (st.mode==Mode.FREE && main(p) && tick>=st.nextAuto) {
+            } else if (st.mode==Mode.FREE && tick>=st.nextAuto) {
                 st.nextAuto=tick + ThreadLocalRandom.current().nextInt(
                         intCfg("auto-min-interval-ticks",10,1),
                         Math.max(intCfg("auto-min-interval-ticks",10,1)+1,

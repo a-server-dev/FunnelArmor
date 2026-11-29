@@ -158,7 +158,7 @@ class GundamAdvancedWeaponsTest {
         assertTrue(code.contains("ClickType.SWAP_OFFHAND"));
         String combat=Files.readString(Path.of("src/main/java/dev/emerald/funnel/GundamAdvancedWeapons.java"));
         assertTrue(combat.contains("swordAttack(p)"));
-        assertTrue(combat.contains("if(p.isSneaking())"));
+        assertTrue(combat.contains("onSwap(PlayerSwapHandItemsEvent event)"));
         assertTrue(combat.contains("epyonOffhand.restore(p)"));
         assertTrue(combat.contains("if(!epyonOffhand.equipped(p))"));
     }
@@ -169,7 +169,7 @@ class GundamAdvancedWeaponsTest {
         assertTrue(code.contains("rayTraceBlocks"));
         assertTrue(code.contains("s.freedomMode.fullBurst()"));
         assertTrue(code.contains("s.cannonProgress<.98"));
-        assertTrue(code.contains("epyonOffhand.equip(p)"));
+        assertTrue(code.contains("epyonOffhand.equip(player)"));
         assertFalse(code.contains("s.parts.add(spawn(p,\"epyon_shield\"))"));
         assertTrue(code.contains("rayTraceEntities"));
         assertTrue(code.contains("hit.add(l.getUniqueId())"));

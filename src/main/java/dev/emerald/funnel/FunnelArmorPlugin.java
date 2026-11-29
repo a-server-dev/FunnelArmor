@@ -25,9 +25,11 @@ import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
@@ -83,7 +85,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
     private final Map<UUID, Long> shotAnimationStart = new ConcurrentHashMap<>();
     private final Map<UUID, Vector> shotAimTargets = new ConcurrentHashMap<>();
     private long animationTick = 0;
-    /** Variant 3 offhand autonomous pursuit of the closest mob chosen on click. */
+    /** Variant 3 autonomous pursuit of the closest mob chosen on click. */
     private static final class QubeleyAttackState {
         final UUID targetId;
         final long beganAt;
@@ -384,9 +386,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
                 Component.text("§7周囲に " + droneCount(variant) + " 基展開"),
                 Component.text("§7展開：" + (variant == 1 ? "格納" : "周回")),
                 Component.text("§7しゃがみ＋右クリックで展開切替"),
-                Component.text(variant == 3
-                        ? "§7オフハンド右クリック: 最寄りのモブを12基で追撃"
-                        : "§7射程32 / ダメージ0.5HP")));
+                controllerActionLore(variant)));
         meta.setItemModel(new NamespacedKey("funnel", switch (variant) {
             case 1 -> "funnel_drone_1";
             case 3 -> "funnel_drone_3";
@@ -463,6 +463,15 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
         return FinFormationMode.fromLegacy(pdc.get(formationKey, PersistentDataType.STRING));
     }
 
+    private Component controllerActionLore(int variant) {
+        return Component.text(switch (variant) {
+            case 1 -> "§7持ち替えキー: フィン・バリアの展開 / 収納";
+            case 3 -> "§7持ち替えキー: 最寄りのモブを12基で追撃 / 帰還";
+            case 4 -> "§7持ち替えキー: シールドの展開 / 収納";
+            default -> "§7射程32 / ダメージ0.5HP";
+        });
+    }
+
     private void changeFinFormation(Player player, FinFormationMode mode) {
         ItemStack stack = player.getInventory().getItemInMainHand();
         if (!isWeapon(stack) || selectedVariant(player) != 1) return;
@@ -473,7 +482,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
                 Component.text("§7周囲に 6 基展開"),
                 Component.text("§7展開：" + mode.displayName()),
                 Component.text("§7しゃがみ＋右クリックで展開切替"),
-                Component.text("§7射程32 / ダメージ0.5HP")));
+                controllerActionLore(1)));
         stack.setItemMeta(meta);
         player.getInventory().setItemInMainHand(stack);
     }
@@ -496,7 +505,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
                 Component.text("§7周囲に " + droneCount(variant) + " 基展開"),
                 Component.text("§7展開：" + mode.displayName()),
                 Component.text("§7しゃがみ＋右クリックで展開切替"),
-                Component.text("§7射程32 / ダメージ0.5HP")));
+                controllerActionLore(variant)));
         stack.setItemMeta(meta);
         player.getInventory().setItemInMainHand(stack);
         // player.sendMessage("§bファンネル展開モード: §f" + mode.displayName());
@@ -522,22 +531,8 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
         if (displays == null) return;
         for (ItemDisplay d : displays) if (d.isValid()) d.remove();
     }
-    private boolean hasFinOffhand(Player player) {
-        ItemStack item = player.getInventory().getItemInOffHand();
-        if (!isWeapon(item)) return false;
-        Integer variant = item.getItemMeta().getPersistentDataContainer()
-                .get(variantKey, PersistentDataType.INTEGER);
-        return variant != null && variant == 1;
-    }
-    private boolean hasQubeleyOffhand(Player player) {
-        ItemStack item = player.getInventory().getItemInOffHand();
-        if (!isWeapon(item)) return false;
-        Integer variant = item.getItemMeta().getPersistentDataContainer()
-                .get(variantKey, PersistentDataType.INTEGER);
-        return variant != null && variant == 3;
-    }
     private boolean finBarrierActive(Player player) {
-        return player.isOnline() && !player.isDead() && hasFinOffhand(player)
+        return player.isOnline() && !player.isDead() && selectedVariant(player) == 1
                 && finBarrierGuards.contains(player.getUniqueId())
                 && finBarrierProgress.getOrDefault(player.getUniqueId(), 0.0) >= 0.999;
     }
@@ -559,8 +554,8 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
                 + ((remaining + 19) / 20) + "秒"));
     }
     private void toggleFinBarrier(Player player) {
-        if (!hasFinOffhand(player)) {
-            player.sendMessage("§cフィン・ファンネルをオフハンドに持ってください。");
+        if (selectedVariant(player) != 1) {
+            player.sendMessage("§cフィン・ファンネルをメインハンドに持ってください。");
             return;
         }
         UUID id = player.getUniqueId();
@@ -785,7 +780,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
         tracked.addAll(finBarrierDisplays.keySet());
         for (UUID id : tracked) {
             Player player = Bukkit.getPlayer(id);
-            if (player == null || !player.isOnline() || player.isDead() || !hasFinOffhand(player)) {
+            if (player == null || !player.isOnline() || player.isDead() || selectedVariant(player) != 1) {
                 stopFinBarrier(id);
                 continue;
             }
@@ -809,15 +804,8 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
             }
         }
     }
-    private boolean hasUnicornOffhand(Player player) {
-        ItemStack item = player.getInventory().getItemInOffHand();
-        if (!isWeapon(item)) return false;
-        Integer variant = item.getItemMeta().getPersistentDataContainer()
-                .get(variantKey, PersistentDataType.INTEGER);
-        return variant != null && variant == 4;
-    }
     private boolean shieldActive(Player player) {
-        return player.isOnline() && !player.isDead() && hasUnicornOffhand(player)
+        return player.isOnline() && !player.isDead() && selectedVariant(player) == 4
                 && shieldGuards.contains(player.getUniqueId())
                 && shieldProgress.getOrDefault(player.getUniqueId(), 0.0) >= 0.999;
     }
@@ -833,8 +821,8 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
         removeShieldDisplays(uuid);
     }
     private void toggleShield(Player player) {
-        if (!hasUnicornOffhand(player)) {
-            player.sendMessage("§cユニコーン風シールドファンネルをオフハンドに持ってください。");
+        if (selectedVariant(player) != 4) {
+            player.sendMessage("§cユニコーン風シールドファンネルをメインハンドに持ってください。");
             return;
         }
         UUID id = player.getUniqueId();
@@ -1001,7 +989,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
         tracked.addAll(shieldDisplays.keySet());
         for (UUID uuid : tracked) {
             Player player = Bukkit.getPlayer(uuid);
-            if (player == null || !player.isOnline() || player.isDead() || !hasUnicornOffhand(player)) {
+            if (player == null || !player.isOnline() || player.isDead() || selectedVariant(player) != 4) {
                 stopShield(uuid);
                 continue;
             }
@@ -1074,9 +1062,9 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
     }
 
 
-    /** Shift + offhand right click: pick a mob within eight blocks, or return active bits. */
+    /** Swap-hands input: pick a mob within eight blocks, or return active bits. */
     private void toggleQubeleyAttack(Player player) {
-        if (!hasQubeleyOffhand(player) || !player.isSneaking()) return;
+        if (selectedVariant(player) != 3) return;
         UUID id = player.getUniqueId();
         long tick = player.getWorld().getGameTime();
         Long previous = qubeleyToggleTicks.get(id);
@@ -1231,7 +1219,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
             if (state == null) continue;
             Player player = Bukkit.getPlayer(id);
             if (player == null || !player.isOnline() || player.isDead()
-                    || !hasQubeleyOffhand(player)) {
+                    || selectedVariant(player) != 3) {
                 finishQubeleyAttack(id);
                 continue;
             }
@@ -1347,7 +1335,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
     private int droneCount(int variant) {
         return FormationGeometry.countForVariant(variant);
     }
-    /** Use the same per-variant scale for deployed and offhand attack displays. */
+    /** Use the same per-variant scale for deployed and pursuit displays. */
     private float droneVisualScale(int variant) {
         return DroneModelScale.forVariant(variant,
                 getConfig().getDouble("drones.model-scale", 1.45),
@@ -1554,38 +1542,27 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
             default -> { }
         }
     }
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onSwapController(PlayerSwapHandItemsEvent event) {
+        Player player = event.getPlayer();
+        if (player.isDead()) return;
+        switch (selectedVariant(player)) {
+            case 1 -> toggleFinBarrier(player);
+            case 3 -> toggleQubeleyAttack(player);
+            case 4 -> toggleShield(player);
+            default -> { return; }
+        }
+        event.setCancelled(true);
+    }
+
     @EventHandler public void onInteract(PlayerInteractEvent event) {
         if (event.getAction() != Action.RIGHT_CLICK_AIR
                 && event.getAction() != Action.RIGHT_CLICK_BLOCK) return;
-        if (event.getHand() == EquipmentSlot.OFF_HAND) {
-            if (hasFinOffhand(event.getPlayer())) {
-                event.setCancelled(true);
-                toggleFinBarrier(event.getPlayer());
-                return;
-            }
-            if (hasQubeleyOffhand(event.getPlayer())) {
-                if (!event.getPlayer().isSneaking()) return;
-                event.setCancelled(true);
-                toggleQubeleyAttack(event.getPlayer());
-                return;
-            }
-            if (!hasUnicornOffhand(event.getPlayer())) return;
-            event.setCancelled(true);
-            toggleShield(event.getPlayer());
-            return;
-        }
         if (event.getHand() != EquipmentSlot.HAND ||
                 !isWeapon(event.getPlayer().getInventory().getItemInMainHand())) return;
         event.setCancelled(true);
         Player player = event.getPlayer();
         if (player.isSneaking()) {
-            // Prioritize the explicit offhand Qubeley pursuit gesture when both
-            // hands hold controllers. The offhand event may also fire in this
-            // tick, but qubeleyToggleTicks deduplicates it.
-            if (hasQubeleyOffhand(player)) {
-                toggleQubeleyAttack(player);
-                return;
-            }
             if (selectedVariant(player) == 1)
                 changeFinFormation(player, selectedFinFormation(player).next());
             else changeFormation(player, selectedFormation(player)
