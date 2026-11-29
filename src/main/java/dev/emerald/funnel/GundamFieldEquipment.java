@@ -361,8 +361,33 @@ final class GundamFieldEquipment implements Listener {
             if (state.guardUntil > now && now % 4 == 0) {
                 Location eye = player.getEyeLocation();
                 Location front = eye.clone().add(eye.getDirection().multiply(.9)).subtract(0, .28, 0);
-                player.getWorld().spawnParticle(Particle.DUST, front, 9, .28, .28, .15, 0,
-                        new Particle.DustOptions(kind == Kind.AKATSUKI ? Color.YELLOW : Color.FUCHSIA, 1f));
+                if (kind == Kind.CROSSBONE) {
+                    renderBrandMarker(front, eye.getDirection());
+                } else {
+                    player.getWorld().spawnParticle(Particle.DUST, front, 9, .28, .28, .15, 0,
+                            new Particle.DustOptions(Color.YELLOW, 1f));
+                }
+            }
+        }
+    }
+
+    private static void renderBrandMarker(Location center, Vector direction) {
+        Vector side = new Vector(direction.getZ(), 0, -direction.getX());
+        if (side.lengthSquared() < .0001) side.setX(1);
+        side.normalize();
+        Vector up = direction.clone().crossProduct(side).normalize();
+        var pink = new Particle.DustOptions(Color.fromRGB(255, 102, 171), 1.2f);
+        var core = new Particle.DustOptions(Color.fromRGB(255, 211, 229), .9f);
+        var world = center.getWorld();
+        for (int ray = 0; ray < 8; ray++) {
+            double angle = ray * Math.PI / 4;
+            Vector axis = side.clone().multiply(Math.cos(angle)).add(up.clone().multiply(Math.sin(angle)));
+            double reach = ray % 2 == 0 ? .73 : .38;
+            for (int point = 1; point <= 5; point++) {
+                double fraction = point / 5.0;
+                Location spark = center.clone().add(axis.clone().multiply(reach * fraction))
+                        .add(direction.clone().multiply(.17 * (1 - fraction)));
+                world.spawnParticle(Particle.DUST, spark, 1, 0, 0, 0, 0, point < 3 ? core : pink);
             }
         }
     }
