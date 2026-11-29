@@ -2,7 +2,31 @@ package dev.emerald.funnel;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 class FinBarrierGeometryTest {
-  @Test void positions(){for(int i=0;i<6;i++){var p=FinBarrierGeometry.pose(i,1);assertEquals(i<4,p.corner());}}
+  @Test void eachDeployedFunnelCoincidesWithOneTetrahedronVertex() {
+    assertEquals(4, FinBarrierGeometry.VERTICES.size());
+    assertEquals(4, FinBarrierGeometry.FACES.size());
+    for (int i = 0; i < 4; i++) {
+      assertEquals(FinBarrierGeometry.VERTICES.get(i), FinBarrierGeometry.pose(i, 1));
+      assertNotEquals(FinBarrierGeometry.VERTICES.get(i), FinBarrierGeometry.pose(i, 0));
+      int vertex = i;
+      assertEquals(3, FinBarrierGeometry.FACES.stream()
+          .filter(face -> face.first() == vertex || face.second() == vertex || face.third() == vertex)
+          .count());
+    }
+  }
+  @Test void beamEntriesCrossEachOfTheFourVisibleFaces() {
+    var center = new org.joml.Vector3d(0, .85, 0);
+    for (var face : FinBarrierGeometry.FACES) {
+      var target = FinBarrierGeometry.VERTICES.get(face.first()).vector()
+          .add(FinBarrierGeometry.VERTICES.get(face.second()).vector())
+          .add(FinBarrierGeometry.VERTICES.get(face.third()).vector()).div(3);
+      var from = new org.joml.Vector3d(target).mul(2).sub(center);
+      assertEquals(.5, FinBarrierGeometry.entryT(from.x, from.y, from.z,
+          center.x, center.y, center.z), 1e-8);
+    }
+    assertEquals(Double.POSITIVE_INFINITY, FinBarrierGeometry.entryT(-3, 3, 2, 3, 3, 2));
+    assertEquals(Double.POSITIVE_INFINITY, FinBarrierGeometry.entryT(Double.NaN, 1, 0, 0, 1, 0));
+  }
   @Test void openingMovesOnlyIndependentArmTipsNotWholeFunnelYaw(){
     double scale=1.45;
     for(double progress : new double[]{0.0,0.25,0.5,0.75,1.0}) {

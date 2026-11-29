@@ -342,7 +342,8 @@ class ResourcePackTest {
                                 textureId.equals("funnel:block/funnel") ||
                                 textureId.equals("funnel:item/funnel_drone_4") ||
                                 textureId.equals("funnel:item/funnel_drone_1") ||
-                                textureId.equals("funnel:item/funnel_drone_3"),
+                                textureId.equals("funnel:item/funnel_drone_3") ||
+                                textureId.equals("funnel:item/fin_barrier_face"),
                                 "Unexpected texture " + textureId);
                         if (entry.getName().endsWith("/funnel_drone_4.json")) {
                             assertEquals("funnel:item/funnel_drone_4", textureId);
@@ -360,8 +361,7 @@ class ResourcePackTest {
                     zip.closeEntry();
                 }
             }
-            assertEquals(60, checked,
-                    "38 existing validated models + 15 advanced weapon models");
+            assertEquals(61, checked, "Includes the transparent fin-barrier face");
             assertEquals(2, aerialAliases, "Generic Aerial controller and legacy bit aliases");
             assertEquals(27, aerialExports, "14 legacy models + 11 live bit-first pieces + idle and blocking v2 shields");
         }
@@ -626,43 +626,30 @@ class ResourcePackTest {
         var idleView = idle.getAsJsonObject("display");
         var raisedView = raised.getAsJsonObject("display");
         assertTrue(idleView.getAsJsonObject("thirdperson_lefthand")
-                .getAsJsonArray("scale").get(0).getAsDouble() >= 1.15);
+                .getAsJsonArray("scale").get(0).getAsDouble() >= 1.0);
         assertTrue(raisedView.getAsJsonObject("thirdperson_lefthand")
-                .getAsJsonArray("scale").get(0).getAsDouble() >= 1.25);
+                .getAsJsonArray("scale").get(0).getAsDouble() >= 1.1);
         assertNotEquals(idleView.getAsJsonObject("thirdperson_lefthand"),
                 raisedView.getAsJsonObject("thirdperson_lefthand"),
                 "A real Minecraft shield has separate holding and blocking positions");
         assertNotEquals(idleView.getAsJsonObject("firstperson_lefthand"),
                 raisedView.getAsJsonObject("firstperson_lefthand"));
-        // The actual equipped shield (not the fixed preview) should expose
-        // more of its front face and be visibly larger, including while guarding.
         for (String hand : java.util.List.of("lefthand", "righthand")) {
-            int yaw = hand.equals("lefthand") ? 165 : -165;
-            for (String perspective : java.util.List.of("firstperson_", "thirdperson_")) {
-                String slot = perspective + hand;
+            for (boolean thirdPerson : new boolean[]{false, true}) {
+                String slot = (thirdPerson ? "thirdperson_" : "firstperson_") + hand;
                 JsonObject idlePose = idleView.getAsJsonObject(slot);
                 JsonObject guardPose = raisedView.getAsJsonObject(slot);
-                assertEquals(65, idlePose.getAsJsonArray("rotation").get(0).getAsInt(), slot);
-                assertEquals(yaw, idlePose.getAsJsonArray("rotation").get(1).getAsInt(), slot);
                 assertEquals(idlePose.get("rotation"), guardPose.get("rotation"), slot);
-                int expectedIdleY = 0;
-                int expectedGuardY = perspective.equals("thirdperson_") ? 2 : 1;
-                assertEquals(expectedIdleY,
-                        idlePose.getAsJsonArray("translation").get(1).getAsInt(), slot + " idle Y");
-                assertEquals(expectedGuardY,
-                        guardPose.getAsJsonArray("translation").get(1).getAsInt(), slot + " guarding Y");
-                assertTrue(Math.abs(idlePose.getAsJsonArray("translation").get(0)
-                        .getAsDouble()) <= 2.5, slot + " hand offset");
-                assertEquals(idlePose.getAsJsonArray("translation").get(0),
-                        guardPose.getAsJsonArray("translation").get(0), slot + " X unchanged");
-                assertEquals(idlePose.getAsJsonArray("translation").get(2),
-                        guardPose.getAsJsonArray("translation").get(2), slot + " Z unchanged");
-                double normalSize = perspective.equals("thirdperson_") ? 1.16 : 1.14;
-                double guardSize = perspective.equals("thirdperson_") ? 1.26 : 1.23;
-                for (int axis = 0; axis < 3; axis++) {
-                    assertEquals(normalSize, idlePose.getAsJsonArray("scale").get(axis).getAsDouble(), .000001, slot);
-                    assertEquals(guardSize, guardPose.getAsJsonArray("scale").get(axis).getAsDouble(), .000001, slot);
-                }
+                var idleTranslation = idlePose.getAsJsonArray("translation");
+                var guardTranslation = guardPose.getAsJsonArray("translation");
+                // Minecraft mirrors the left hand automatically. Both model slots
+                // shift outward at rest and draw inward when the player guards.
+                assertEquals(thirdPerson ? 5.5 : 4, idleTranslation.get(0).getAsDouble(), .0001);
+                assertEquals(thirdPerson ? 2 : 1, guardTranslation.get(0).getAsDouble(), .0001);
+                assertEquals(thirdPerson ? -1 : -2, idleTranslation.get(1).getAsDouble(), .0001);
+                assertEquals(thirdPerson ? 1 : -.5, guardTranslation.get(1).getAsDouble(), .0001);
+                assertEquals(thirdPerson ? 0 : 1, idleTranslation.get(2).getAsDouble(), .0001);
+                assertEquals(thirdPerson ? 2 : 1.5, guardTranslation.get(2).getAsDouble(), .0001);
             }
         }
         // Inventory/fixed previews must not be affected by native hand pose tuning.

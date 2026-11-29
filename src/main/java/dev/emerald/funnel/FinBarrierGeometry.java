@@ -1,20 +1,34 @@
 package dev.emerald.funnel;
-/** Player-relative geometry for four-corner overhead canopy. */
+import java.util.List;
+import org.joml.Vector3d;
+
+/** Player-relative vertices, animated emitters and entry tests for the fin barrier. */
 public final class FinBarrierGeometry {
     private FinBarrierGeometry() {}
-    public static final double HALF_WIDTH = 1.48;
-    public static final double FLOOR = 0.28;
-    public static final double TOP = 3.14;
-    public record Pose(double right,double up,double forward,boolean corner){}
-    public static Pose pose(int index,double progress){
-        if(index<0||index>=6)throw new IllegalArgumentException("Fin index 0..5 only");
-        double p=ease(progress);
-        double side=index%2==0?-1:1;
-        if(index>=4)return new Pose(side*0.52,1.68,-0.7,false);
-        double back=index<2?-1:1;
-        return new Pose(mix(side*0.55,side*HALF_WIDTH,p),
-            mix(1.62,TOP,p),mix(-0.72-(index/2)*0.12,back*HALF_WIDTH,p),true);
+
+    public record Point(double right, double up, double forward) {
+        Vector3d vector() { return new Vector3d(right, up, forward); }
     }
+
+    public record Face(int first, int second, int third) {}
+    public static final List<Point> VERTICES = List.of(
+            new Point(0, 3.65, 0),
+            new Point(0, -.10, 2.55),
+            new Point(-2.20, -.10, -1.28),
+            new Point(2.20, -.10, -1.28));
+    public static final List<Face> FACES = List.of(
+            new Face(1, 2, 3), new Face(0, 3, 2),
+            new Face(0, 1, 3), new Face(0, 2, 1));
+
+    public static Point pose(int index, double progress) {
+        Point end = VERTICES.get(index);
+        double p = ease(progress);
+        if (p == 1) return end;
+        double side = index % 2 == 0 ? -.55 : .55;
+        return new Point(mix(side, end.right(), p), mix(1.62, end.up(), p),
+                mix(-.72 - (index / 2) * .12, end.forward(), p));
+    }
+
     /**
      * Open just the tips of the upper/lower fin about their rear hinge,
      * leaving the U-shaped base fixed. Local model units are 1/16 block;
@@ -50,22 +64,37 @@ public final class FinBarrierGeometry {
         x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);
     }
     private static double mix(double a,double b,double t){return a+(b-a)*t;}
-    public static double entryT(double fromR,double fromY,double fromF,double toR,double toY,double toF){
-        double[] a={fromR,fromY,fromF},b={toR,toY,toF};
-        double[] lo={-HALF_WIDTH,FLOOR,-HALF_WIDTH},hi={HALF_WIDTH,TOP,HALF_WIDTH};
-        for(int k=0;k<3;k++)if(!Double.isFinite(a[k])||!Double.isFinite(b[k]))return Double.POSITIVE_INFINITY;
-        boolean inside=true;
-        for(int k=0;k<3;k++)inside &= a[k]>=lo[k]&&a[k]<=hi[k];
-        if(inside)return Double.POSITIVE_INFINITY;
-        double enter=0,exit=1;
-        for(int k=0;k<3;k++){
-            double d=b[k]-a[k];
-            if(Math.abs(d)<1.e-10){if(a[k]<lo[k]||a[k]>hi[k])return Double.POSITIVE_INFINITY;continue;}
-            double t0=(lo[k]-a[k])/d,t1=(hi[k]-a[k])/d;
-            if(t0>t1){double z=t0;t0=t1;t1=z;}
-            enter=Math.max(enter,t0);exit=Math.min(exit,t1);
-            if(enter>exit)return Double.POSITIVE_INFINITY;
+    private record Plane(Vector3d normal, double distance) {}
+
+    private static final List<Plane> PLANES = FACES.stream().map(face -> {
+        var a = VERTICES.get(face.first()).vector();
+        var normal = VERTICES.get(face.second()).vector().sub(a)
+                .cross(VERTICES.get(face.third()).vector().sub(a)).normalize();
+        // Every face points away from the remaining vertex.
+        var opposite = VERTICES.get(6 - face.first() - face.second() - face.third()).vector();
+        if (normal.dot(opposite.sub(a)) > 0) normal.negate();
+        return new Plane(normal, normal.dot(a));
+    }).toList();
+
+    public static double entryT(double fromR, double fromY, double fromF,
+                                double toR, double toY, double toF) {
+        var from = new Vector3d(fromR, fromY, fromF);
+        var to = new Vector3d(toR, toY, toF);
+        if (!from.isFinite() || !to.isFinite()) return Double.POSITIVE_INFINITY;
+        double enter = 0, exit = 1;
+        boolean outside = false;
+        for (Plane plane : PLANES) {
+            double start = plane.normal().dot(from) - plane.distance();
+            double end = plane.normal().dot(to) - plane.distance();
+            if (start > 0 && end > 0) return Double.POSITIVE_INFINITY;
+            if (start > 0) {
+                outside = true;
+                enter = Math.max(enter, start / (start - end));
+            } else if (end > 0) {
+                exit = Math.min(exit, start / (start - end));
+            }
+            if (enter > exit) return Double.POSITIVE_INFINITY;
         }
-        return enter>0&&enter<=1?enter:Double.POSITIVE_INFINITY;
+        return outside ? enter : Double.POSITIVE_INFINITY;
     }
 }

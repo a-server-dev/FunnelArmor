@@ -23,7 +23,7 @@ for(let i=0;i<counts.length;i++){
 const blocking={...shield,display:structuredClone(shield.display)};
 for(const key of ['firstperson_lefthand','firstperson_righthand','thirdperson_lefthand','thirdperson_righthand']){
  const d=blocking.display[key],first=key.startsWith('first');
- d.translation[1]=first?1:2;d.scale=Array(3).fill(first?1.23:1.26);
+ d.translation=first?[1,-.5,1.5]:[2,1,2];d.scale=Array(3).fill(first?1.13:1.14);
 }
 outputs[dir+'aerial_v2_escutcheon_blocking.json']=blocking;
 const check=process.argv.includes('--check');

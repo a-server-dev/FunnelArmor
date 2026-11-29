@@ -21,6 +21,7 @@ import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.Display;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
@@ -44,6 +45,7 @@ import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 import org.bukkit.util.Transformation;
 import org.joml.AxisAngle4f;
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 import java.io.IOException;
@@ -79,7 +81,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
     private final Map<UUID, Double> finBarrierProgress = new ConcurrentHashMap<>();
     private final Map<UUID, List<ItemDisplay>> finBarrierDisplays = new ConcurrentHashMap<>();
     /** Five non-colliding white stained-glass BlockDisplays: 4 walls and a roof. */
-    private final Map<UUID, List<BlockDisplay>> finGlassDisplays = new ConcurrentHashMap<>();
+    private final Map<UUID, List<ItemDisplay>> finGlassDisplays = new ConcurrentHashMap<>();
     private final Map<UUID, Long> finBarrierToggleTicks = new ConcurrentHashMap<>();
     /** 0 = docked, 1 = protective wall; retained while closing. */
     private final Map<UUID, Double> shieldProgress = new ConcurrentHashMap<>();
@@ -516,7 +518,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
 
     private Component controllerActionLore(int variant) {
         return Component.text(switch (variant) {
-            case 1 -> "§7持ち替えキー: フィン・バリアの展開 / 収納";
+            case 1 -> "§7持ち替えキー: 4基で三角錐バリアを展開 / 収納";
             case 3 -> "§7持ち替えキー: 最寄りのモブを12基で追撃 / 帰還";
             case 4 -> "§7持ち替えキー: シールドの展開 / 収納";
             default -> "§7射程32 / ダメージ0.5HP";
@@ -614,7 +616,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
         updateFinBarrierDisplays(player, finBarrierProgress.getOrDefault(id, 0.0));
     }
     private Location finBarrierLocation(Player player, int i, double progress) {
-        FinBarrierGeometry.Pose pose = FinBarrierGeometry.pose(i, progress);
+        FinBarrierGeometry.Point pose = FinBarrierGeometry.pose(i, progress);
         double yaw = Math.toRadians(player.getLocation().getYaw());
         Location point = player.getLocation().add(
                 Math.cos(yaw) * pose.right() - Math.sin(yaw) * pose.forward(),
@@ -623,7 +625,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
         // Keep the validated formation yaw. The separate upper/lower arm
         // displays articulate vertically; no whole-funnel yaw splay.
         point.setYaw(FinFunnelOrientation.barrierYaw(
-                player.getLocation().getYaw(), pose.right(), pose.forward(), i,
+                player.getLocation().getYaw(), i == 0 ? 0 : pose.right(), i == 0 ? 0 : pose.forward(), i,
                 getConfig().getDouble("fin-funnel.yaw-adjustment-degrees", 180.0)));
         return point;
     }
@@ -631,10 +633,9 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
      * Four ν-fin funnels each render as three synchronized display parts:
      * upper arm, lower arm, and the fixed hinge. The arms open independently
      * in their vertical model plane, so the U tips spread without yawing the
-     * entire funnel diagonally across the glass roof.
-     * Two folded units remain as ordinary single displays.
+     * entire funnel diagonally across the barrier.
      */
-    private static final int FIN_BARRIER_DISPLAYS = 14;
+    private static final int FIN_BARRIER_DISPLAYS = FinBarrierGeometry.VERTICES.size() * 3;
 
     private void updateFinBarrierDisplays(Player player, double progress) {
         UUID id = player.getUniqueId();
@@ -649,9 +650,8 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
             List<ItemDisplay> created = new ArrayList<>(FIN_BARRIER_DISPLAYS);
             try {
                 for (int slot = 0; slot < FIN_BARRIER_DISPLAYS; slot++) {
-                    final int finIndex = slot < 12 ? slot / 3 : slot - 8;
-                    final String model = slot >= 12 ? "funnel_drone_1_folded"
-                            : "funnel_drone_1_barrier_" + switch (slot % 3) {
+                    final int finIndex = slot / 3;
+                    final String model = "funnel_drone_1_barrier_" + switch (slot % 3) {
                                 case 0 -> "upper";
                                 case 1 -> "lower";
                                 default -> "core";
@@ -693,9 +693,9 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
                 getConfig().get("fin-barrier.fin-tip-open-degrees"));
         for (int slot = 0; slot < FIN_BARRIER_DISPLAYS; slot++) {
             ItemDisplay display = displays.get(slot);
-            int finIndex = slot < 12 ? slot / 3 : slot - 8;
+            int finIndex = slot / 3;
             display.teleport(finBarrierLocation(player, finIndex, progress));
-            if (slot < 12 && slot % 3 != 2) {
+            if (slot % 3 != 2) {
                 boolean upper = slot % 3 == 0;
                 FinBarrierGeometry.ArmPose pose = FinBarrierGeometry.armPose(
                         upper, progress, opening, scale);
@@ -706,14 +706,14 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
                         new Vector3f(scale, scale, scale), new AxisAngle4f()));
             } else {
                 display.setTransformation(new Transformation(
-                        new Vector3f(), slot >= 12 ? finFoldRotation() : new AxisAngle4f(),
+                        new Vector3f(), new AxisAngle4f(),
                         new Vector3f(scale, scale, scale), new AxisAngle4f()));
             }
         }
     }
     private void removeFinGlass(UUID id) {
-        List<BlockDisplay> old = finGlassDisplays.remove(id);
-        if (old != null) for (BlockDisplay pane : old) if (pane.isValid()) pane.remove();
+        List<ItemDisplay> old = finGlassDisplays.remove(id);
+        if (old != null) for (ItemDisplay pane : old) if (pane.isValid()) pane.remove();
     }
 
     private void updateFinGlass(Player player) {
@@ -722,84 +722,65 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
             removeFinGlass(id);
             return;
         }
-        double thickness = Math.max(0.015, Math.min(0.15,
-                getConfig().getDouble("fin-barrier.glass-thickness", 0.035)));
-        List<FinBarrierGlassGeometry.Panel> panels = FinBarrierGlassGeometry.panels(thickness);
-        List<BlockDisplay> current = finGlassDisplays.get(id);
-        boolean respawn = current == null || current.size() != panels.size();
-        if (!respawn) for (BlockDisplay pane : current) {
-            if (!pane.isValid() || pane.getWorld() != player.getWorld()) {
-                respawn = true;
-                break;
-            }
-        }
-        if (respawn) {
+        List<ItemDisplay> current = finGlassDisplays.get(id);
+        if (current == null || current.stream().anyMatch(d -> !d.isValid() || d.getWorld() != player.getWorld())) {
             removeFinGlass(id);
-            List<BlockDisplay> created = new ArrayList<>(panels.size());
+            current = new ArrayList<>(FinBarrierGeometry.FACES.size());
             try {
-                for (int i = 0; i < panels.size(); i++) {
-                    // Do not inherit player yaw/pitch: the block transform
-                    // already contains the wall's full player-relative yaw.
-                    Location spawn = player.getLocation();
-                    spawn.setYaw(0f);
-                    spawn.setPitch(0f);
-                    BlockDisplay pane = player.getWorld().spawn(
-                            spawn, BlockDisplay.class, d -> {
-                        d.setBlock(Bukkit.createBlockData(Material.WHITE_STAINED_GLASS));
+                ItemStack stack = new ItemStack(Material.PAPER);
+                ItemMeta meta = stack.getItemMeta();
+                meta.setItemModel(new NamespacedKey("funnel", "fin_barrier_face"));
+                stack.setItemMeta(meta);
+                for (var face : FinBarrierGeometry.FACES) {
+                    current.add(player.getWorld().spawn(player.getLocation(), ItemDisplay.class, d -> {
+                        d.setItemStack(stack);
+                        d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
+                        d.setBrightness(new Display.Brightness(15, 15));
                         d.setGravity(false);
                         d.setInvulnerable(true);
                         d.setPersistent(false);
                         d.setTeleportDuration(1);
                         d.setInterpolationDuration(1);
-                        d.getPersistentDataContainer().set(displayKey,
-                                PersistentDataType.BYTE, (byte) 1);
-                    });
-                    created.add(pane);
+                        d.getPersistentDataContainer().set(displayKey, PersistentDataType.BYTE, (byte) 1);
+                    }));
                 }
-                finGlassDisplays.put(id, created);
-                current = created;
+                finGlassDisplays.put(id, current);
             } catch (RuntimeException ex) {
-                for (BlockDisplay pane : created) if (pane.isValid()) pane.remove();
-                removeFinGlass(id);
-                getLogger().warning("Cannot create fin-barrier glass: " + ex.getMessage());
+                for (ItemDisplay panel : current) if (panel.isValid()) panel.remove();
+                getLogger().warning("Cannot create fin-barrier faces: " + ex.getMessage());
                 return;
             }
         }
-        double yawDegrees = player.getLocation().getYaw();
-        // Compute each bottom corner and its model yaw using exactly one
-        // coordinate frame. Display entity rotation stays neutral (zero);
-        // the model transform supplies the entire rotation around that corner.
-        for (int i = 0; i < panels.size(); i++) {
-            FinBarrierGlassGeometry.Panel panel = panels.get(i);
-            FinBarrierGlassGeometry.Placement pose =
-                    FinBarrierGlassGeometry.placement(panel, yawDegrees);
-            Location pos = player.getLocation().add(pose.x(), pose.y(), pose.z());
-            pos.setYaw(0f);
-            pos.setPitch(0f);
-            BlockDisplay pane = current.get(i);
-            pane.teleport(pos);
-            pane.setTransformation(new Transformation(
-                    new Vector3f(0, 0, 0),
-                    new AxisAngle4f((float) pose.modelYawRadians(), 0f, 1f, 0f),
-                    new Vector3f((float) panel.sizeRight(),
-                            (float) panel.sizeUp(), (float) panel.sizeForward()),
-                    new AxisAngle4f()));
+        List<Location> vertices = new ArrayList<>(FinBarrierGeometry.VERTICES.size());
+        for (int i = 0; i < FinBarrierGeometry.VERTICES.size(); i++)
+            vertices.add(finBarrierLocation(player, i, 1));
+        for (int i = 0; i < FinBarrierGeometry.FACES.size(); i++) {
+            var face = FinBarrierGeometry.FACES.get(i);
+            Location origin = vertices.get(face.first()).clone();
+            Vector x = vertices.get(face.second()).toVector().subtract(origin.toVector());
+            Vector y = vertices.get(face.third()).toVector().subtract(origin.toVector());
+            Vector normal = x.clone().crossProduct(y).normalize();
+            // Map the texture's unit triangle to the actual three emitters.
+            origin.setYaw(0);
+            origin.setPitch(0);
+            ItemDisplay panel = current.get(i);
+            panel.teleport(origin);
+            panel.setTransformationMatrix(new Matrix4f().set(
+                    (float) x.getX(), (float) x.getY(), (float) x.getZ(), 0,
+                    (float) y.getX(), (float) y.getY(), (float) y.getZ(), 0,
+                    (float) normal.getX(), (float) normal.getY(), (float) normal.getZ(), 0,
+                    0, 0, 0, 1));
         }
-    }
-
-    private void drawFinBarrier(Player player) {
         if (animationTick % 4 != 0) return;
-        double yaw = Math.toRadians(player.getLocation().getYaw());
-        double hw = FinBarrierGeometry.HALF_WIDTH;
-        double top = FinBarrierGeometry.TOP;
-        Particle.DustOptions mist = new Particle.DustOptions(Color.fromRGB(100, 235, 255), 0.7f);
-        for (int ix = -4; ix <= 4; ix++) for (int iz = -4; iz <= 4; iz++) {
-            if (Math.abs(ix) % 2 != 0 && Math.abs(iz) % 2 != 0) continue;
-            double right = hw * ix / 4.0, forward = hw * iz / 4.0;
-            Location pt = player.getLocation().add(
-                    Math.cos(yaw) * right - Math.sin(yaw) * forward, top,
-                    Math.sin(yaw) * right + Math.cos(yaw) * forward);
-            player.getWorld().spawnParticle(Particle.DUST, pt, 1, 0, 0, 0, 0, mist);
+        var pink = new Particle.DustOptions(Color.fromRGB(250, 134, 251), .65f);
+        for (int i = 0; i < vertices.size(); i++) {
+            Location start = vertices.get(i);
+            for (int j = i + 1; j < vertices.size(); j++) {
+                Vector edge = vertices.get(j).toVector().subtract(start.toVector());
+                for (int step = 0; step < 12; step++)
+                    player.getWorld().spawnParticle(Particle.DUST,
+                            start.clone().add(edge.clone().multiply(step / 12.0)), 1, 0, 0, 0, 0, pink);
+            }
         }
     }
     private boolean finBarrierIntersects(Player player, Projectile projectile) {
@@ -1062,8 +1043,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
                 || !(event.getDamager() instanceof Projectile projectile)
                 || projectile.getShooter() == player) return;
         if (finBarrierActive(player)) {
-            if (finBarrierIntersects(player, projectile)
-                    || projectile.getLocation().distanceSquared(player.getLocation().add(0, 1.25, 0)) < 3.5) {
+            if (finBarrierIntersects(player, projectile)) {
                 double incoming = event.getFinalDamage();
                 event.setCancelled(true);
                 interceptProjectile(player, projectile, incoming);
@@ -1421,6 +1401,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
     private boolean separateFunnelFormation(Player player) {
         UUID id = player.getUniqueId();
         return switch (selectedVariant(player)) {
+            case 1 -> finBarrierDisplays.containsKey(id);
             case 3 -> qubeleyAttacks.containsKey(id);
             case 4 -> shieldDisplays.containsKey(id);
             default -> false;
@@ -1621,7 +1602,8 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
             return;
         }
         if (selectedVariant(player) == 3 && qubeleyAttacks.containsKey(player.getUniqueId())) return;
-        if (selectedVariant(player) == 1 && selectedFinFormation(player) == FinFormationMode.STORED) return;
+        if (selectedVariant(player) == 1 && (selectedFinFormation(player) == FinFormationMode.STORED
+                || finBarrierDisplays.containsKey(player.getUniqueId()))) return;
         long tick = Bukkit.getCurrentTick();
         int cooldown = Math.max(1, getConfig().getInt("beam.cooldown-ticks", 12));
         Long previous = lastShots.get(player.getUniqueId());

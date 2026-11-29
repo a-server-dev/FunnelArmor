@@ -111,10 +111,8 @@ fin-barrier:
   retract-ticks: 10
   # フィン先端開きの角度（度）
   fin-tip-open-degrees: 6.0
-  # バリアのガラス表示
+  # 三角錐バリアの発光面と稜線を表示
   glass-enabled: true
-  # ガラスの厚み（ブロック）
-  glass-thickness: 0.035
 
 # νガンダムのモデル角度
 fin-funnel:
