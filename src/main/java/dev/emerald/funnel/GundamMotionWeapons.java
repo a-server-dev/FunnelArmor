@@ -51,7 +51,7 @@ final class GundamMotionWeapons implements Listener {
         if(!TYPES.contains(k))throw new IllegalArgumentException(k);
         ItemStack i=model(k.equals("hammer")?"hyper_hammer_handle":"destiny_controller");ItemMeta m=i.getItemMeta();
         m.displayName(Component.text(k.equals("hammer")?"§7ガンダム ハイパーハンマー":"§bデスティニーガンダム 光の翼"));
-        m.lore(List.of(Component.text(k.equals("hammer")?"§e右クリック: 回転投擲・横薙ぎ・叩きつけ・直線投擲":"§e右クリック: 光の翼展開・高速突進")));
+        m.lore(List.of(Component.text(k.equals("hammer")?"§e右クリック: 回転投擲 → 横薙ぎ → 叩きつけ → 直線投擲":"§e右クリック: 光の翼を展開して高速突進")));
         m.getPersistentDataContainer().set(kind,PersistentDataType.STRING,k);
         var cd=m.getUseCooldown();cd.setCooldownSeconds(.05f);cd.setCooldownGroup(WeaponCooldowns.key(k));m.setUseCooldown(cd);
         i.setItemMeta(m);return i;

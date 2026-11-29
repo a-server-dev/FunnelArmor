@@ -12,6 +12,7 @@ import org.bukkit.entity.*;
 import org.bukkit.event.*;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.*;
 import org.bukkit.inventory.EquipmentSlot;
@@ -33,6 +34,8 @@ final class GundamAdvancedWeapons implements Listener {
     static final int HEAT_LIMIT=100;
     private final JavaPlugin plugin;
     private final EpyonOffhand epyonOffhand;
+    private final Map<UUID, Long> epyonShieldCooldowns = new HashMap<>();
+
     private final NamespacedKey epyonSwordModel=new NamespacedKey("funnel","epyon_beam_sword");
     private final NamespacedKey kindKey, serialKey, marker;
     private final Map<UUID,State> active=new HashMap<>();
@@ -45,6 +48,7 @@ final class GundamAdvancedWeapons implements Listener {
     private BukkitTask task;
 
     private static final class State {
+        BarrierDurability.State shieldHealth = new BarrierDurability.State(0, 0);
         final String kind, serial;
         final UUID world;
         final List<ItemDisplay> parts=new ArrayList<>();
@@ -104,12 +108,13 @@ final class GundamAdvancedWeapons implements Listener {
     private static List<Component> epyonLore(){
         return List.of(Component.text("§a左クリック: ビームソード攻撃"),
             Component.text("§e持ち替えキー: 盾装着 / 収納"),
-            Component.text("§7盾装着中の右クリック: ヒートロッド攻撃"));
+            Component.text("§b盾装着中・右クリック長押し: ガード"),
+            Component.text("§d盾装着中・しゃがみ＋右クリック: ヒートロッド攻撃"));
     }
     private void migrateEpyon(Player p){
         ItemStack item=p.getInventory().getItemInMainHand();
         ItemMeta meta=item.getItemMeta();
-        if(epyonSwordModel.equals(meta.getItemModel()))return;
+        if(epyonSwordModel.equals(meta.getItemModel()) && epyonLore().equals(meta.lore()))return;
         meta.setItemModel(epyonSwordModel);
         meta.displayName(Component.text("§cガンダムエピオン ビームソード"));
         meta.lore(epyonLore());item.setItemMeta(meta);
@@ -244,6 +249,21 @@ final class GundamAdvancedWeapons implements Listener {
         Player p=e.getPlayer();String k=kind(p);if(k.isEmpty())return;
         Action a=e.getAction();boolean left=a==Action.LEFT_CLICK_AIR||a==Action.LEFT_CLICK_BLOCK;
         boolean right=a==Action.RIGHT_CLICK_AIR||a==Action.RIGHT_CLICK_BLOCK;
+        if (k.equals("epyon") && right && enabled(k) && epyonOffhand.equipped(p)) {
+            if (!p.isSneaking()) {
+                // Let the offhand shield enter vanilla use state; avoid interacting with blocks.
+                e.setCancelled(false);
+                e.setUseInteractedBlock(Event.Result.DENY);
+                e.setUseItemInHand(e.getHand() == EquipmentSlot.OFF_HAND
+                    ? Event.Result.ALLOW : Event.Result.DENY);
+            } else {
+                e.setCancelled(true);
+                e.setUseInteractedBlock(Event.Result.DENY);
+                e.setUseItemInHand(Event.Result.DENY);
+                if (e.getHand() == EquipmentSlot.HAND) use(p, k);
+            }
+            return;
+        }
         if(e.getHand()!=EquipmentSlot.HAND)return;
         if(!left&&!right)return;
         if(k.equals("heavyarms")&&right&&enabled(k)){
@@ -275,8 +295,42 @@ final class GundamAdvancedWeapons implements Listener {
             state.attackStart = -1;
             state.hit.clear();
         } else {
-            epyonOffhand.equip(player);
+            long remaining = epyonShieldCooldowns.getOrDefault(player.getUniqueId(), 0L) - now;
+            if (remaining > 0) {
+                player.sendActionBar(Component.text("§c盾冷却中: あと " + ((remaining + 19) / 20) + "秒"));
+                return;
+            }
+            if (epyonOffhand.equip(player)) state.shieldHealth = new BarrierDurability.State(0, 0);
         }
+    }
+
+    @SuppressWarnings("deprecation")
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onEpyonBlock(EntityDamageEvent event) {
+        if (!(event.getEntity() instanceof Player player) || !kind(player).equals("epyon")
+                || !enabled("epyon") || !epyonOffhand.equipped(player)
+                || !player.isBlocking() || player.getActiveItemHand() != EquipmentSlot.OFF_HAND
+                || Bukkit.getCurrentTick() < epyonShieldCooldowns.getOrDefault(player.getUniqueId(), 0L)
+                || !event.isApplicable(EntityDamageEvent.DamageModifier.BLOCKING)) return;
+        double blocked = -event.getDamage(EntityDamageEvent.DamageModifier.BLOCKING);
+        if (!Double.isFinite(blocked) || blocked <= 0) return;
+        State state = ensure(player, "epyon");
+        state.shieldHealth = state.shieldHealth.absorb(blocked);
+        var config = plugin.getConfig();
+        int hits = Math.max(1, config.getInt("barrier-durability.max-hits", 5));
+        double damage = Math.max(.1, config.getDouble("barrier-durability.max-absorbed-damage", 20));
+        if (!state.shieldHealth.broken(hits, damage)) return;
+
+        int cooldown = Math.max(1, config.getInt("barrier-durability.cooldown-ticks", 200));
+        epyonShieldCooldowns.put(player.getUniqueId(), (long) Bukkit.getCurrentTick() + cooldown);
+        state.attackStart = -1;
+        state.hit.clear();
+        // Restore after the current vanilla shield-block calculation finishes.
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (epyonOffhand.equipped(player)) epyonOffhand.restore(player);
+        });
+        player.getWorld().playSound(player.getLocation(), Sound.ITEM_SHIELD_BREAK, 1f, 1.1f);
+        player.sendActionBar(Component.text("§cエピオンシールド破損・冷却中"));
     }
 
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=false)
@@ -325,7 +379,8 @@ final class GundamAdvancedWeapons implements Listener {
         if(now<s.nextInput||now-previous<=5)return;s.nextInput=now+6;s.nextToggle=now+6;
         switch(k){
             case "epyon"->{
-                if(!epyonOffhand.equipped(p))return;
+                if(!epyonOffhand.equipped(p) || !p.isSneaking()
+                        || now < epyonShieldCooldowns.getOrDefault(p.getUniqueId(), 0L)) return;
                 if(now<s.nextShot)return;s.nextShot=now+settingTicks("epyon.rod-cooldown-ticks",26);s.attackStart=now;s.hit.clear();s.pull=false;
                 rememberShot(p,s,now);
                 s.rodMotion=s.rodSequence++ & 3;
@@ -345,6 +400,7 @@ final class GundamAdvancedWeapons implements Listener {
     }
     private void tick(){
         long now=Bukkit.getCurrentTick();
+        epyonShieldCooldowns.values().removeIf(until -> until <= now);
         gatlingVictimCooldowns.values().removeIf(until->until<=now);
         shotCooldowns.values().forEach(m->m.values().removeIf(until->until<=now));
         shotCooldowns.values().removeIf(Map::isEmpty);

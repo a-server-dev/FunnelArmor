@@ -126,11 +126,17 @@ final class GnSwordIICombat implements Listener {
         meta.getPersistentDataContainer().set(modeKey, PersistentDataType.STRING, mode.key);
         meta.displayName(Component.text("§b" + mode.name));
         meta.setUnbreakable(true);
-        meta.lore(List.of(
+        meta.lore(lore(mode));
+    }
+
+    List<Component> lore(ItemStack item) { return lore(mode(item)); }
+
+    private static List<Component> lore(Mode mode) {
+        return List.of(
                 Component.text("§7右クリック: " + (mode.sword() ? "前方斬撃" : "GNビーム射撃")),
                 Component.text("§7しゃがみ＋右クリック: 次の形態"),
-                Component.text("§7ダブルオー用GNソードII（2本）"),
-                Component.text("§7剣／ライフル形態を同時切替")));
+                Component.text("§7左右のGNソードIIを同時に展開"),
+                Component.text("§7剣／ライフル形態を同時切替"));
     }
 
     ItemStack giftItem() { return swordItem(); }

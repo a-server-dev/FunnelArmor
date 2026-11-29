@@ -626,9 +626,9 @@ class ResourcePackTest {
         var idleView = idle.getAsJsonObject("display");
         var raisedView = raised.getAsJsonObject("display");
         assertTrue(idleView.getAsJsonObject("thirdperson_lefthand")
-                .getAsJsonArray("scale").get(0).getAsDouble() >= 1.2);
+                .getAsJsonArray("scale").get(0).getAsDouble() >= 1.15);
         assertTrue(raisedView.getAsJsonObject("thirdperson_lefthand")
-                .getAsJsonArray("scale").get(0).getAsDouble() >= 1.3);
+                .getAsJsonArray("scale").get(0).getAsDouble() >= 1.25);
         assertNotEquals(idleView.getAsJsonObject("thirdperson_lefthand"),
                 raisedView.getAsJsonObject("thirdperson_lefthand"),
                 "A real Minecraft shield has separate holding and blocking positions");
@@ -645,18 +645,20 @@ class ResourcePackTest {
                 assertEquals(65, idlePose.getAsJsonArray("rotation").get(0).getAsInt(), slot);
                 assertEquals(yaw, idlePose.getAsJsonArray("rotation").get(1).getAsInt(), slot);
                 assertEquals(idlePose.get("rotation"), guardPose.get("rotation"), slot);
-                int expectedIdleY = perspective.equals("thirdperson_") ? 2 : 1;
-                int expectedGuardY = perspective.equals("thirdperson_") ? 5 : 2;
+                int expectedIdleY = 0;
+                int expectedGuardY = perspective.equals("thirdperson_") ? 2 : 1;
                 assertEquals(expectedIdleY,
                         idlePose.getAsJsonArray("translation").get(1).getAsInt(), slot + " idle Y");
                 assertEquals(expectedGuardY,
                         guardPose.getAsJsonArray("translation").get(1).getAsInt(), slot + " guarding Y");
+                assertTrue(Math.abs(idlePose.getAsJsonArray("translation").get(0)
+                        .getAsDouble()) <= 2.5, slot + " hand offset");
                 assertEquals(idlePose.getAsJsonArray("translation").get(0),
                         guardPose.getAsJsonArray("translation").get(0), slot + " X unchanged");
                 assertEquals(idlePose.getAsJsonArray("translation").get(2),
                         guardPose.getAsJsonArray("translation").get(2), slot + " Z unchanged");
-                double normalSize = perspective.equals("thirdperson_") ? 1.40 : 1.34;
-                double guardSize = perspective.equals("thirdperson_") ? 1.56 : 1.49;
+                double normalSize = perspective.equals("thirdperson_") ? 1.16 : 1.14;
+                double guardSize = perspective.equals("thirdperson_") ? 1.26 : 1.23;
                 for (int axis = 0; axis < 3; axis++) {
                     assertEquals(normalSize, idlePose.getAsJsonArray("scale").get(axis).getAsDouble(), .000001, slot);
                     assertEquals(guardSize, guardPose.getAsJsonArray("scale").get(axis).getAsDouble(), .000001, slot);

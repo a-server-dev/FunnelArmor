@@ -60,6 +60,7 @@ import java.util.ArrayList;
 import java.util.UUID;
 import java.util.Set;
 import java.util.HashSet;
+import java.util.HashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 public final class FunnelArmorPlugin extends JavaPlugin implements Listener, CommandExecutor, TabCompleter {
@@ -218,8 +219,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
         Bukkit.getScheduler().runTaskTimer(this,WeaponCooldowns::refreshOnline,1L,5L);
         Bukkit.getScheduler().runTaskTimer(this, this::updateDrones, 10L, Math.max(1L, getConfig().getLong("drones.update-ticks", 2L)));
         Bukkit.getScheduler().runTaskTimer(this, this::updateShields, 1L, 1L);
-        // Migrate the item-model COMPONENT of previously issued controllers.
-        // Do not change PDC, abilities, names, world ItemDisplays or inventories in chests.
+        // Refresh previously issued equipment when it is in a player's inventory.
         Bukkit.getScheduler().runTaskTimer(this, () -> {
             for (Player player : Bukkit.getOnlinePlayers()) refreshControllerIcons(player);
         }, 20L, 40L);
@@ -382,11 +382,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
             case 3 -> "キュベレイ・ビット（12基）";
             default -> "シールド・ファンネル（3基）";
         }));
-        meta.lore(java.util.List.of(Component.text("§7右クリック: ビーム攻撃"),
-                Component.text("§7周囲に " + droneCount(variant) + " 基展開"),
-                Component.text("§7展開：" + (variant == 1 ? "格納" : "周回")),
-                Component.text("§7しゃがみ＋右クリックで展開切替"),
-                controllerActionLore(variant)));
+        meta.lore(controllerLore(variant, variant == 1 ? "格納" : "周回"));
         meta.setItemModel(new NamespacedKey("funnel", switch (variant) {
             case 1 -> "funnel_drone_1";
             case 3 -> "funnel_drone_3";
@@ -427,14 +423,61 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
     }
 
     private void refreshControllerIcons(Player player) {
-        var inv = player.getInventory();
-        ItemStack[] storage = inv.getStorageContents();
-        for (int i = 0; i < storage.length; i++) {
-            ItemStack item = storage[i];
-            if (applyOfficialIcon(item)) inv.setItem(i, item);
+        var inventory = player.getInventory();
+        for (int slot = 0; slot < inventory.getSize(); slot++) {
+            ItemStack item = inventory.getItem(slot);
+            boolean iconChanged = applyOfficialIcon(item);
+            boolean loreChanged = refreshEquipmentLore(item);
+            if (iconChanged || loreChanged) inventory.setItem(slot, item);
         }
-        ItemStack offhand = inv.getItemInOffHand();
-        if (applyOfficialIcon(offhand)) inv.setItemInOffHand(offhand);
+    }
+
+    private final Map<String, List<Component>> catalogLore = new HashMap<>();
+
+    private boolean refreshEquipmentLore(ItemStack item) {
+        if (item == null || !item.hasItemMeta()) return false;
+        ItemMeta meta = item.getItemMeta();
+        List<Component> lore = currentEquipmentLore(item, meta);
+        if (lore == null || lore.equals(meta.lore())) return false;
+        meta.lore(lore);
+        item.setItemMeta(meta);
+        return true;
+    }
+
+    private List<Component> currentEquipmentLore(ItemStack item, ItemMeta meta) {
+        var data = meta.getPersistentDataContainer();
+        if (isWeapon(item)) {
+            int variant = data.getOrDefault(variantKey, PersistentDataType.INTEGER, 1);
+            String oldFormation = data.get(formationKey, PersistentDataType.STRING);
+            var finMode = data.get(finFormationKey, PersistentDataType.STRING);
+            String formation = variant == 1
+                ? (finMode == null ? FinFormationMode.fromLegacy(oldFormation) : FinFormationMode.orDefault(finMode)).displayName()
+                : FormationMode.forVariant(variant, oldFormation).displayName();
+            return controllerLore(variant, formation);
+        }
+        if (data.has(new NamespacedKey(this, "aerial_controller"), PersistentDataType.BYTE))
+            return AerialCombat.lore(item.getType());
+        if (data.has(new NamespacedKey(this, "epyon_temporary_shield"), PersistentDataType.BYTE))
+            return EpyonOffhand.shieldLore();
+        if (data.has(new NamespacedKey(this, "twin_buster_weapon"), PersistentDataType.BYTE))
+            return twinBusterCombat.lore(item);
+        if (data.has(new NamespacedKey(this, "gn_sword_v_weapon"), PersistentDataType.BYTE))
+            return gnSwordCombat.lore(item);
+        if (data.has(new NamespacedKey(this, "gn_sword_ii_weapon"), PersistentDataType.BYTE))
+            return gnSwordIICombat.lore(item);
+
+        String type = null;
+        if (data.has(new NamespacedKey(this, "beam_saber_weapon"), PersistentDataType.BYTE)) type = "saber";
+        else if (data.has(new NamespacedKey(this, "heat_hawk_weapon"), PersistentDataType.BYTE)) type = "hawk";
+        else if (data.has(new NamespacedKey(this, "brau_bro_controller"), PersistentDataType.BYTE)) type = "brau";
+        else {
+            for (String key : List.of("heavy_weapon_type", "advanced_weapon", "motion_weapon")) {
+                type = data.get(new NamespacedKey(this, key), PersistentDataType.STRING);
+                if (type != null) break;
+            }
+        }
+        if (type == null || !FunnelGiftCatalog.ALL.contains(type)) return null;
+        return catalogLore.computeIfAbsent(type, key -> createGift(key).getItemMeta().lore());
     }
 
     private boolean isWeapon(ItemStack stack) {
@@ -463,6 +506,14 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
         return FinFormationMode.fromLegacy(pdc.get(formationKey, PersistentDataType.STRING));
     }
 
+    private List<Component> controllerLore(int variant, String formation) {
+        return List.of(
+            Component.text("§b右クリック: ビーム攻撃"),
+            Component.text("§dしゃがみ＋右クリック: 陣形切替"),
+            controllerActionLore(variant),
+            Component.text("§7現在の陣形: " + formation + "（" + droneCount(variant) + "基）"));
+    }
+
     private Component controllerActionLore(int variant) {
         return Component.text(switch (variant) {
             case 1 -> "§7持ち替えキー: フィン・バリアの展開 / 収納";
@@ -477,12 +528,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
         if (!isWeapon(stack) || selectedVariant(player) != 1) return;
         ItemMeta meta = stack.getItemMeta();
         meta.getPersistentDataContainer().set(finFormationKey, PersistentDataType.STRING, mode.id());
-        meta.lore(java.util.List.of(
-                Component.text("§7右クリック: ビーム攻撃"),
-                Component.text("§7周囲に 6 基展開"),
-                Component.text("§7展開：" + mode.displayName()),
-                Component.text("§7しゃがみ＋右クリックで展開切替"),
-                controllerActionLore(1)));
+        meta.lore(controllerLore(1, mode.displayName()));
         stack.setItemMeta(meta);
         player.getInventory().setItemInMainHand(stack);
     }
@@ -500,12 +546,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
         }
         ItemMeta meta = stack.getItemMeta();
         meta.getPersistentDataContainer().set(formationKey, PersistentDataType.STRING, mode.id());
-        meta.lore(java.util.List.of(
-                Component.text("§7右クリック: ビーム攻撃"),
-                Component.text("§7周囲に " + droneCount(variant) + " 基展開"),
-                Component.text("§7展開：" + mode.displayName()),
-                Component.text("§7しゃがみ＋右クリックで展開切替"),
-                controllerActionLore(variant)));
+        meta.lore(controllerLore(variant, mode.displayName()));
         stack.setItemMeta(meta);
         player.getInventory().setItemInMainHand(stack);
         // player.sendMessage("§bファンネル展開モード: §f" + mode.displayName());
@@ -1100,6 +1141,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
                 ^ id.getLeastSignificantBits()
                 ^ closest.getUniqueId().getLeastSignificantBits()
                 ^ animationTick * 0x9e3779b97f4a7c15L;
+        removeDrones(id);
         qubeleyAttacks.put(id, new QubeleyAttackState(
                 closest.getUniqueId(), animationTick, seed, player.getLocation()));
     }
@@ -1376,18 +1418,27 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
         }
         return displays;
     }
+    private boolean separateFunnelFormation(Player player) {
+        UUID id = player.getUniqueId();
+        return switch (selectedVariant(player)) {
+            case 3 -> qubeleyAttacks.containsKey(id);
+            case 4 -> shieldDisplays.containsKey(id);
+            default -> false;
+        };
+    }
+
     private void updateDrones() {
         visualTick += Math.max(1L, getConfig().getLong("drones.update-ticks", 2L));
         for (UUID uuid : new ArrayList<>(activeDrones.keySet())) {
             Player p = Bukkit.getPlayer(uuid);
             if (p == null || !hasController(p) || !getConfig().getBoolean("drones.enabled", true)
-                    || (shieldDisplays.containsKey(uuid) && selectedVariant(p) == 4)) {
+                    || separateFunnelFormation(p)) {
                 removeDrones(uuid);
             }
         }
         if (!getConfig().getBoolean("drones.enabled", true)) return;
         for (Player p : Bukkit.getOnlinePlayers()) {
-            if (!hasController(p) || (shieldDisplays.containsKey(p.getUniqueId()) && selectedVariant(p) == 4)) continue;
+            if (!hasController(p) || separateFunnelFormation(p)) continue;
             List<ItemDisplay> displays = activeDrones.get(p.getUniqueId());
             if (displays == null) {
                 displays = spawnDrones(p);
@@ -1569,6 +1620,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
                     .nextForVariant(selectedVariant(player)));
             return;
         }
+        if (selectedVariant(player) == 3 && qubeleyAttacks.containsKey(player.getUniqueId())) return;
         if (selectedVariant(player) == 1 && selectedFinFormation(player) == FinFormationMode.STORED) return;
         long tick = Bukkit.getCurrentTick();
         int cooldown = Math.max(1, getConfig().getInt("beam.cooldown-ticks", 12));

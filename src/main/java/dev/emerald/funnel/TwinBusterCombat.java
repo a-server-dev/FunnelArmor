@@ -187,12 +187,18 @@ final class TwinBusterCombat implements Listener {
                 ? "twin_buster_rifle_dual" : "twin_buster_rifle_combined"));
         meta.displayName(Component.text("§bツインバスターライフル " +
                 (mode == Mode.DUAL ? "§7【分離】" : "§e【連結】")));
-        meta.lore(List.of(
+        meta.lore(lore(mode));
+    }
+
+    List<Component> lore(ItemStack item) { return lore(mode(item)); }
+
+    private static List<Component> lore(Mode mode) {
+        return List.of(
                 Component.text(mode == Mode.DUAL
                         ? "§7左クリック: 左ライフル / 右クリック: 右ライフル"
                         : "§7右クリック: チャージして極太ビーム"),
                 Component.text("§7しゃがみ＋右クリック: 分離／連結切替"),
-                Component.text("§8ウイングゼロ風・独立兵装")));
+                Component.text("§7連結時はチャージ完了後に自動発射"));
     }
 
     boolean command(CommandSender sender, String[] args) {

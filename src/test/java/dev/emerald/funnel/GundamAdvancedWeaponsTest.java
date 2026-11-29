@@ -160,7 +160,7 @@ class GundamAdvancedWeaponsTest {
         assertTrue(combat.contains("swordAttack(p)"));
         assertTrue(combat.contains("onSwap(PlayerSwapHandItemsEvent event)"));
         assertTrue(combat.contains("epyonOffhand.restore(p)"));
-        assertTrue(combat.contains("if(!epyonOffhand.equipped(p))"));
+        assertTrue(combat.contains("if(!epyonOffhand.equipped(p) || !p.isSneaking()"));
     }
     @Test void combatUsesPhysicalSegmentsFourRotorsTenWingsAndFiveGuns() throws Exception{
         String code=Files.readString(Path.of("src/main/java/dev/emerald/funnel/GundamAdvancedWeapons.java"));

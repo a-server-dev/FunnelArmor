@@ -130,12 +130,7 @@ final class AerialCombat implements Listener {
         meta.setItemModel(new NamespacedKey("funnel", model));
         meta.getPersistentDataContainer().set(controllerKey, PersistentDataType.BYTE, (byte)1);
         meta.getPersistentDataContainer().set(formKey, PersistentDataType.STRING, form);
-        if (material == Material.SHIELD)
-            meta.lore(List.of(Component.text("§7右クリック長押し: 盾を構えて防御"),
-                    Component.text("§7持ち替えキー: 収納")));
-        else
-            meta.lore(List.of(Component.text("§7初回右クリック: チャージ / 以降5回右クリックで射撃"),
-                    Component.text("§7しゃがみ右クリック: 収納")));
+        meta.lore(lore(material));
         item.setItemMeta(meta);
         return item;
     }
@@ -168,16 +163,29 @@ final class AerialCombat implements Listener {
         ItemStack item = new ItemStack(Material.LEATHER_HORSE_ARMOR);
         ItemMeta meta = item.getItemMeta();
         meta.displayName(Component.text("§b◆ エアリアル GUNDビット（11基）"));
-        meta.lore(List.of(
-                Component.text("§7メインハンド: 11基が不規則に飛行し敵対Mobを自律射撃"),
-                Component.text("§7持ち替えキー: 盾に変形 / 収納"),
-                Component.text("§7盾の右クリック長押し: ガード"),
-                Component.text("§7メインハンド＋しゃがみ右クリック: ライフル変形/解除"),
-                Component.text("§7ライフル中右クリック: チャージ後5発手動射撃")));
+        meta.lore(lore(Material.LEATHER_HORSE_ARMOR));
         meta.setItemModel(new NamespacedKey("funnel", "aerial_v2_bit_01"));
         meta.getPersistentDataContainer().set(controllerKey, PersistentDataType.BYTE, (byte)1);
         item.setItemMeta(meta);
         return item;
+    }
+
+    static List<Component> lore(Material material) {
+        return switch (material) {
+            case SHIELD -> List.of(
+                Component.text("§b右クリック長押し: 盾を構えて防御"),
+                Component.text("§e持ち替えキー: 盾を収納"));
+            case BOW -> List.of(
+                Component.text("§b右クリック: チャージ / 完了後に5発まで射撃"),
+                Component.text("§eしゃがみ＋右クリック: ライフルを収納"),
+                Component.text("§e持ち替えキー: 盾へ変形"));
+            default -> List.of(
+                Component.text("§7メインハンドで11基を展開し、敵対モブを自動攻撃"),
+                Component.text("§e持ち替えキー: 盾に変形 / 収納"),
+                Component.text("§b盾の右クリック長押し: 防御"),
+                Component.text("§dしゃがみ＋右クリック: ライフルに変形 / 収納"),
+                Component.text("§bライフルの右クリック: チャージ / 射撃"));
+        };
     }
 
     ItemStack giftItem() { return device(); }

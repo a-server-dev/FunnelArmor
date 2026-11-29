@@ -133,22 +133,22 @@ final class GundamHeavyWeapons implements Listener {
                 meta.lore(List.of(
                     Component.text("§7保持中: 耐熱シールドが左側へ展開"),
                     Component.text("§e右クリック: 装填開始 / 装填完了後に手動発射"),
-                    Component.text("§8演出のみ地形を変更しません")));
+                    Component.text("§7着弾: 広範囲に衝撃波と煙")));
             }
             case MACE -> {
                 meta.displayName(Component.text("§7バルバトスルプスレクス 超大型メイス"));
                 meta.setItemModel(new NamespacedKey("funnel","barbatos_ultra_mace"));
                 meta.lore(List.of(
-                    Component.text("§7左クリック: 強力な近接打撃"),
+                    Component.text("§a左クリック: 近接打撃"),
                     Component.text("§e右クリック: 衝撃波つき叩きつけ"),
                     Component.text("§bしゃがみ右クリック: パイルバンカー刺突"),
-                    Component.text("§8地形破壊なし")));
+                    Component.text("§7叩きつけと刺突には個別の冷却時間")));
             }
             case SATELLITE -> {
                 meta.displayName(Component.text("§eダブルエックス ツインサテライトキャノン"));
                 meta.setItemModel(new NamespacedKey("funnel","gx_twin_satellite_controller"));
                 meta.lore(List.of(
-                    Component.text("§7保持中: 背面ユニットと6枚のリフレクター（手持ち非表示）"),
+                    Component.text("§7保持中: 背面ユニットを装備"),
                     Component.text("§e左クリック / しゃがみ右クリック: 展開・収納"),
                     Component.text("§b通常右クリック: 充填開始・再開 / 完了後に最大3回手動発射")));
             }

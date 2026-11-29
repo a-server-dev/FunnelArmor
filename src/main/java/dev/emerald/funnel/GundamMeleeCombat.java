@@ -178,9 +178,9 @@ final class GundamMeleeCombat implements Listener {
         meta.getPersistentDataContainer().set(saberKey, PersistentDataType.BYTE, (byte) 1);
         meta.getPersistentDataContainer().set(uidKey, PersistentDataType.STRING, UUID.randomUUID().toString());
         meta.lore(java.util.List.of(
-                Component.text("§7右クリック: ビーム刃の展開 / 収納"),
+                Component.text("§e右クリック: ビーム刃の展開 / 収納"),
                 Component.text("§7刃が完全に伸びたときのみ攻撃可能"),
-                Component.text("§7展開中の近接攻撃は無効")));
+                Component.text("§7伸び切る前や収納中は攻撃不可")));
         item.setItemMeta(meta);
         setSaberState(item, Phase.OFF, 0);
         return item;
@@ -194,9 +194,9 @@ final class GundamMeleeCombat implements Listener {
         meta.getPersistentDataContainer().set(hawkKey, PersistentDataType.BYTE, (byte) 1);
         meta.getPersistentDataContainer().set(uidKey, PersistentDataType.STRING, UUID.randomUUID().toString());
         meta.lore(java.util.List.of(
-                Component.text("§7右クリック: ヒートホーク加熱 ON / OFF"),
+                Component.text("§e右クリック: ヒートホーク加熱 ON / OFF"),
                 Component.text("§7加熱時: 近接ダメージ増加・短時間の燃焼"),
-                Component.text("§7通常状態でも近接攻撃可能")));
+                Component.text("§7左クリック: 近接攻撃")));
         item.setItemMeta(meta);
         setHawkState(item, false);
         return item;

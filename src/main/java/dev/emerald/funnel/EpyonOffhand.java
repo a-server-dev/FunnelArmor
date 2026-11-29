@@ -1,6 +1,7 @@
 package dev.emerald.funnel;
 
 import net.kyori.adventure.text.Component;
+import java.util.List;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
@@ -31,6 +32,12 @@ final class EpyonOffhand implements Listener {
     }
     private byte[] saved(Player p){return p.getPersistentDataContainer().get(backup,PersistentDataType.BYTE_ARRAY);}
     private ItemStack decode(byte[] bytes){return bytes.length==0?new ItemStack(Material.AIR):ItemStack.deserializeBytes(bytes);}
+    static List<Component> shieldLore() {
+        return List.of(Component.text("§b右クリック長押し: ガード"),
+            Component.text("§dしゃがみ＋右クリック: ヒートロッド攻撃"),
+            Component.text("§e持ち替えキー: 盾を収納"),
+            Component.text("§7耐久と冷却はバリア共通設定に準拠"));
+    }
     boolean equip(Player p){
         if(equipped(p))return true;
         if(saved(p)!=null){
@@ -44,6 +51,7 @@ final class EpyonOffhand implements Listener {
         m.setItemModel(new NamespacedKey("funnel","epyon_shield"));
         m.displayName(Component.text("§cエピオンシールド"));
         m.setUnbreakable(true);
+        m.lore(shieldLore());
         m.getPersistentDataContainer().set(temporary,PersistentDataType.BYTE,(byte)1);
         shield.setItemMeta(m);
         p.getPersistentDataContainer().set(backup,PersistentDataType.BYTE_ARRAY,

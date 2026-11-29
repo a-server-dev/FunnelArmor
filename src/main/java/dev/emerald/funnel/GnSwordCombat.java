@@ -134,11 +134,17 @@ final class GnSwordCombat implements Listener {
         meta.getPersistentDataContainer().set(modeKey, PersistentDataType.STRING, mode.key);
         meta.displayName(Component.text("§b" + mode.name));
         meta.setUnbreakable(true);
-        meta.lore(List.of(
+        meta.lore(lore(mode));
+    }
+
+    List<Component> lore(ItemStack item) { return lore(mode(item)); }
+
+    private static List<Component> lore(Mode mode) {
+        return List.of(
                 Component.text("§7右クリック: " + (mode.sword() ? "前方斬撃" : "GNビーム射撃")),
                 Component.text("§7しゃがみ＋右クリック: 次の形態"),
                 Component.text("§7通常形態: GNソードビット6基を背後に展開"),
-                Component.text("§7バスター形態: 6基合体・威力強化")));
+                Component.text("§7バスター形態: 6基合体・威力強化"));
     }
 
     ItemStack giftItem() { return swordItem(); }
