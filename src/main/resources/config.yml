@@ -1,275 +1,442 @@
-# Changes require /funnel reload or a server restart.
-# Migration marker: do not remove or reset after first upgrade.
+# FunnelArmor 日本語設定
+# ダメージはHP（2HP=ハート1個）、距離はブロック、20tick=1秒。
+# /funnel reload で再読込。表示更新周期の変更は再起動。
+# 射程には処理負荷対策の上限がある項目があります。
+# エピオン sword-damage / rod-damage、フリーダム rifle-damage / full-burst-damage を任意に追加可能。未指定は共通damage。
+# 自動移行済みの印。変更しないこと
 damage-config-revision: 1
-# All damage values below are HP. No fixed damage ceiling in code.
+# 共通ファンネル射撃（フィン・キュベレイ・シールド）
 beam:
+  # ダメージ（HP）
   damage: 0.5
+  # 射程・探索距離（ブロック）
   range: 32.0
+  # クールタイム（tick）
   cooldown-ticks: 12
+  # particleの描画間隔（ブロック）
   particle-step: 0.45
+# リソースパック配信
 pack:
-  # Only /funnel pack sends the resource pack. The old send-on-join
-  # setting is retained for compatibility but is no longer used.
+  # 旧設定（現在は未使用）
   send-on-join: false
+  # パックを必須にするか
   require: false
-  # Default: GitHub direct raw URL (no signed CDN redirect).
-  # A GitHub Actions job pushes ZIPs to the public pack-assets branch.
+  # GitHubの直接配信
   github-raw:
+    # 有効化（true=有効、false=無効）
     enabled: true
+    # 配信元リポジトリ
     repository: "a-server-dev/FunnelArmor"
-  # Legacy fallback: GitHub Releases (may redirect to signed CDN endpoints).
+  # GitHub Releasesの予備配信
   github-releases:
+    # 有効化（true=有効、false=無効）
     enabled: true
+    # 配信元リポジトリ
     repository: "a-server-dev/FunnelArmor"
-  # Optional external host overrides (leave blank for GitHub raw).
+  # 外部配信のベースURL（空欄で自動）
   external-base-url: ""
+  # 外部配信の固定URL（空欄で自動）
   external-url: ""
+  # 内蔵HTTP配信
   embedded-http:
-    # Local HTTP is disabled by default. No port forwarding is needed.
-    # For emergency fallback, disable github-raw and github-releases and enable this.
+    # 有効化（true=有効、false=無効）
     enabled: false
+    # 待受アドレス
     bind-host: "0.0.0.0"
+    # 待受ポート
     port: 8765
-    # "auto" uses the hostname the client used to connect.
-    # Port 8765 must route to this Paper server.
-    # For a separate Velocity host use Paper's reachable IP/domain.
+    # 公開ホスト名（autoで自動）
     public-host: "auto"
+# ファンネル表示
 drones:
+  # 有効化（true=有効、false=無効）
   enabled: true
+  # 周回半径（ブロック）
   orbit-radius: 1.65
+  # 表示高さ（ブロック）
   height: 1.55
+  # 上下の揺れ幅（ブロック）
   bob-amplitude: 0.22
-  # Scale multiplier for each orbiting ItemDisplay model
+  # モデルの拡大率
   model-scale: 1.45
-  # Variant 1: 6, Variant 2: 6, Variant 3: 12, Variant 4: 3
-  # Mode is saved per item: orbit/wings/rear/front/spiral
+  # 周回角速度
   angular-speed: 0.055
+  # 射撃時の反動距離（ブロック）
   shot-recoil-blocks: 0.38
+  # 表示更新間隔（tick、変更後は再起動）
   update-ticks: 2
+  # 表示補間時間（tick）
   teleport-duration: 2
 
-# Unicorn-style shield offhand animation and front facing.
-# Three shields overlap like flower petals; each rotates 120 degrees.
-# For main-hand shots, the whole Unicorn shield turns so its two -Y barrels
-# face the target during the 8-tick firing motion.
+# ユニコーン：シールド・ファンネル
 shield:
-  # The default 0 flips the previous defense stance, exposing the other side.
-  # Change to 180 if the installed custom model faces the opposite direction.
+  # facing-yawの位置補正（ブロック）
   facing-yaw-offset: 0
+  # 展開の時間（tick）
   deploy-ticks: 12
+  # 収納の時間（tick）
   retract-ticks: 12
 
-# All shields break after either 5 intercepted attacks or 20 absorbed HP.
+# シールド・フィンバリア共通耐久
 barrier-durability:
+  # 破壊までに防げる攻撃回数
   max-hits: 5
+  # 破壊までに吸収できる合計HP
   max-absorbed-damage: 20.0
-  # On break only; manual retraction does not start cooldown.
+  # クールタイム（tick）
   cooldown-ticks: 200
 
-# Qubeley variant 3 in the offhand: lock nearest mob at click and
-# fly 12 bits around it, firing one 0.5 HP beam every 8 ticks.
+# キュベレイ自動追撃
 qubeley:
-  # Model visual size only. 0.25 means 1/4 length, width and height.
-  # Applies to both 12-bit mainhand formations and 12-bit offhand attacks.
-  # Final display scale = drones.model-scale * model-scale-multiplier.
+  # モデルの追加倍率
   model-scale-multiplier: 0.25
+  # 対象探索の射程・探索距離（ブロック）
   target-range: 8.0
-  # Five seconds of pursuit, a half-second return, then ten seconds of cooldown.
+  # 追撃の時間（tick）
   pursuit-ticks: 100
+  # 帰還の時間（tick）
   return-ticks: 10
+  # クールタイム（tick）
   cooldown-ticks: 200
+  # 射撃間隔（tick）
   fire-interval-ticks: 8
+  # ダメージ（HP）
   damage: 0.5
 
+# νガンダムのバリア
 fin-barrier:
+  # 展開の時間（tick）
   deploy-ticks: 10
+  # 収納の時間（tick）
   retract-ticks: 10
-  # Bend just the upper/lower U-shaped arm tips vertically away from each
-  # other about their rear hinge; does not yaw the whole funnel diagonally.
-  # Range -15..15: positive opens in the corrected direction;
-  # 0 keeps the arms straight; negative reverses the bend.
-  # OP can change it live with /funnel angle -6 (saves to config).
+  # フィン先端開きの角度（度）
   fin-tip-open-degrees: 6.0
-  # Legacy tip-splay-degrees is deliberately ignored (whole-model yaw looked diagonal).
-  # Five white stained-glass BlockDisplay panels (front/back/left/right/roof).
-  # Visual only; projectile and beam collision still use the plugin's barrier.
+  # バリアのガラス表示
   glass-enabled: true
+  # ガラスの厚み（ブロック）
   glass-thickness: 0.035
 
-# ν fin funnel only. The actual deployed muzzle axis is local +X.
-# In-game verification showed that 180 degrees is necessary in all idle modes
-# (stored / normal / barrier). Firing uses the same +X axis, avoiding a half turn.
-# The folded model's long axis is local +Y. Legacy model-yaw-offset is ignored.
+# νガンダムのモデル角度
 fin-funnel:
+  # 向き補正の角度（度）
   yaw-adjustment-degrees: 180
-  # Rotation about local Z when the rod-shaped stored model is shown.
+  # 格納時回転の角度（度）
   folded-roll-degrees: 90
 
-# Aerial (separate controller, does not change four existing variants).
+# エアリアル
 aerial:
+  # 有効化（true=有効、false=無効）
   enabled: true
-  # 11 GUND bit meshes are individually scaled to approx. 0.8 block length.
+  # ビットのサイズ倍率
   bit-size-multiplier: 1.0
+  # 対象探索の射程・探索距離（ブロック）
   target-range: 20.0
+  # 自動攻撃のダメージ（HP）
   auto-damage: 0.5
+  # 自動攻撃最短の間隔（tick）
   auto-min-interval-ticks: 10
+  # 自動攻撃最長の間隔（tick）
   auto-max-interval-ticks: 28
+  # 合体の時間（tick）
   assembly-ticks: 10
+  # シールドの防御可能回数
   shield-max-hits: 5
+  # シールドの吸収可能HP
   shield-max-absorbed-damage: 20.0
+  # シールドのクールタイム（tick）
   shield-cooldown-ticks: 200
-  # First right click charges once, then five separate right clicks fire manually.
+  # チャージ後の射撃可能回数
   rifle-shots: 5
+  # rifle-chargeの時間（tick）
   rifle-charge-ticks: 20
+  # ライフルのダメージ（HP）
   rifle-damage: 0.5
+  # ライフルの射程・探索距離（ブロック）
   rifle-range: 32.0
+  # ライフル射撃の間隔（tick）
   rifle-shot-interval-ticks: 4
+  # ライフルのクールタイム（tick）
   rifle-cooldown-ticks: 200
 
-  # The approved source rifle was authored along -X; rotate its displayed muzzle
-  # toward Minecraft's forward axis. Tweak after an in-game orientation check.
+  # ライフル向き補正の角度（度）
   rifle-yaw-offset-degrees: 90.0
+  # 盾向き補正の角度（度）
   shield-yaw-offset-degrees: 0.0
+  # ビット向き補正の角度（度）
   bit-yaw-offset-degrees: 90.0
+  # 銃口前後の位置補正（ブロック）
   rifle-muzzle-forward-offset: 1.1
+  # 銃口上下の位置補正（ブロック）
   rifle-muzzle-up-offset: -0.28
+  # 銃口左右の位置補正（ブロック）
   rifle-muzzle-right-offset: 0.33
 
-# Wing Zero EW twin buster rifle (independent weapon, no funnel behavior changes).
+# ツインバスターライフル
 twin-buster:
+  # 有効化（true=有効、false=無効）
   enabled: true
+  # 分離射撃の射程・探索距離（ブロック）
   dual-range: 30.0
+  # 分離射撃のダメージ（HP）
   dual-damage: 0.5
-  dual-interval-ticks: 10 # independent left and right cooldowns
+  # 分離射撃の間隔（tick）
+  dual-interval-ticks: 10 # 左右個別の射撃間隔
+  # 連結射撃の射程・探索距離（ブロック）
   combined-range: 48.0
+  # 連結射撃のダメージ（HP）
   combined-damage: 1.5
+  # 連結射撃の範囲半径（ブロック）
   combined-radius: 1.20
-  # Max particle density of the white core, inner cyan ring, blue outer shell.
+  # パーティクル数の上限
   particle-budget: 1800
+  # チャージの時間（tick）
   charge-ticks: 30
+  # 連結射撃のクールタイム（tick）
   combined-cooldown-ticks: 200
+  # 形態切替の時間（tick）
   mode-switch-ticks: 10
 
-# Original GN Sword V: 6 detachable GN Sword Bits, 4 interchangeable forms.
+# GNソードV（配布停止中）
 gn-sword-v:
+  # 有効化（true=有効、false=無効）
   enabled: true
+  # 形態切替の時間（tick）
   switch-ticks: 12
+  # attackのクールタイム（tick）
   attack-cooldown-ticks: 16
+  # バスター形態のクールタイム（tick）
   buster-cooldown-ticks: 45
+  # 通常近接のダメージ（HP）
   melee-damage: 5.0
+  # buster-meleeのダメージ（HP）
   buster-melee-damage: 9.0
+  # 斬撃の射程・探索距離（ブロック）
   slash-range: 3.5
+  # buster-slashの射程・探索距離（ブロック）
   buster-slash-range: 6.0
+  # 斬撃のダメージ（HP）
   slash-damage: 5.0
+  # buster-slashのダメージ（HP）
   buster-slash-damage: 10.0
+  # ライフルの射程・探索距離（ブロック）
   rifle-range: 28.0
+  # buster-rifleの射程・探索距離（ブロック）
   buster-rifle-range: 44.0
+  # ライフルのダメージ（HP）
   rifle-damage: 3.5
+  # buster-rifleのダメージ（HP）
   buster-rifle-damage: 9.0
 
-# Beam Saber: five visually distinct extension stages (0 = hilt only).
+# ビームサーベル
 beam-saber:
+  # 有効化（true=有効、false=無効）
   enabled: true
+  # 展開段階の時間（tick）
   stage-ticks: 3
+  # ダメージ（HP）
   damage: 6.0
+  # 通常打撃のクールタイム（tick）
   hit-cooldown-ticks: 8
+  # 通常近接の射程・探索距離（ブロック）
+  melee-range: 3.0
 
-# Heated axe mode adds additional melee damage and a short fire effect.
+# ヒートホーク
 heat-hawk:
+  # 有効化（true=有効、false=無効）
   enabled: true
+  # ダメージ（HP）
   damage: 5.0
+  # 加熱時のダメージ（HP）
   hot-damage: 8.0
+  # 通常打撃のクールタイム（tick）
+  hit-cooldown-ticks: 1
+  # 通常近接の射程・探索距離（ブロック）
+  melee-range: 3.0
+  # 射撃の時間（tick）
   fire-ticks: 40
 
+# 近接兵装共通
 melee-weapons:
+  # 操作連打防止の時間（tick）
   toggle-debounce-ticks: 5
 
-# Double-O GN Sword II: separate twin-blade weapon, not the Qan[T] GN Sword V.
+# GNソードII（配布停止中）
 gn-sword-ii:
+  # 有効化（true=有効、false=無効）
   enabled: true
+  # 形態切替の時間（tick）
   switch-ticks: 10
+  # attackのクールタイム（tick）
   attack-cooldown-ticks: 14
+  # 通常近接のダメージ（HP）
   melee-damage: 5.0
+  # ライフルの射程・探索距離（ブロック）
   rifle-range: 28.0
+  # ライフルのダメージ（HP）
   rifle-damage: 3.0
+  # 斬撃の射程・探索距離（ブロック）
+  slash-range: 3.5
+  # 斬撃のダメージ（HP）
+  slash-damage: 5.0
+  # バスター形態のクールタイム（tick）
+  buster-cooldown-ticks: 45
+  # buster-slashの射程・探索距離（ブロック）
+  buster-slash-range: 6.0
+  # buster-slashのダメージ（HP）
+  buster-slash-damage: 10.0
+  # buster-rifleの射程・探索距離（ブロック）
+  buster-rifle-range: 44.0
+  # buster-rifleのダメージ（HP）
+  buster-rifle-damage: 9.0
 
-# MAN-03 Brau-Bro: the hand-held controller deploys 4 wire-tethered
-# mega-particle gun pods (4 twin-muzzle pods = eight emitters).
-# Left click or sneak-right toggles deployment; normal right click fires.
+# ブラウ・ブロ
 brau-bro:
+  # 有効化（true=有効、false=無効）
   enabled: true
+  # モデルの拡大率
   model-scale: 0.74
-  # Forward-fan deployment scale (2..8): upper pair floats above the head,
-  # lower pair hovers around waist height, ALL FOUR twin-muzzle pods in front.
+  # 砲塔展開距離（ブロック）
   extension-distance: 4.2
-  # Approximate deployment/retrieval animation duration (4..80 ticks).
+  # 射出・収納の時間（tick）
   extension-ticks: 16
-  # The turrets automatically pursue the player's live location and yaw.
-  # Pursuit speed is adaptive; no locked/frozen world-space launch destination.
-  # Eight beams fired together from four twin-muzzle pods, aimed by crosshair.
+  # 射撃の射程・探索距離（ブロック）
   fire-range: 30.0
+  # 射撃のクールタイム（tick）
   fire-cooldown-ticks: 20
-  # Per-beam damage and configurable maximum per target per eight-beam volley.
+  # 射撃の1本あたりのダメージ（HP）
   fire-damage-per-beam: 0.5
+  # 一斉射撃合計上限のダメージ（HP）
   max-burst-damage: 0.5
+  # beam-particleの描画間隔（ブロック）
   beam-particle-step: 0.72
 
-# Three standalone handheld Gundam weapons. These options never change terrain.
-# Atomic GP02: short arming interval, flying shell, crater-free mushroom-cloud
-# shockwave, and an attached shield model while held.
-# Mace: strong melee impact and a right-click knockback shockwave.
-# Twin Satellite: deploy 6 backpack reflectors, then charge 2 long beams.
+# 大型兵装
 heavy-weapons:
+  # アトミックバズーカ
   atomic:
+    # 有効化（true=有効、false=無効）
     enabled: true
+    # チャージの時間（tick）
     charge-ticks: 55
+    # クールタイム（tick）
     cooldown-ticks: 600
+    # 射程・探索距離（ブロック）
     range: 48.0
+    # 範囲半径（ブロック）
     radius: 7.0
+    # ダメージ（HP）
     damage: 1.5
+  # バルバトスのメイス
   mace:
+    # 有効化（true=有効、false=無効）
     enabled: true
+    # 通常打撃のダメージ（HP）
     hit-damage: 1.5
+    # 通常打撃のクールタイム（tick）
     hit-cooldown-ticks: 11
+    # 叩きつけのダメージ（HP）
     slam-damage: 1.5
+    # 叩きつけの範囲半径（ブロック）
     slam-radius: 4.0
+    # 叩きつけのクールタイム（tick）
     slam-cooldown-ticks: 110
+    # パイルバンカーの射程・探索距離（ブロック）
     pile-range: 4.5
+    # パイルバンカーのダメージ（HP）
     pile-damage: 1.5
+    # パイルバンカーのクールタイム（tick）
     pile-cooldown-ticks: 165
+  # ツインサテライトキャノン
   satellite:
+    # 有効化（true=有効、false=無効）
     enabled: true
+    # 展開の時間（tick）
     open-ticks: 22
+    # チャージの時間（tick）
     charge-ticks: 240
+    # クールタイム（tick）
     cooldown-ticks: 360
+    # 射程・探索距離（ブロック）
     range: 56.0
+    # ビームのダメージ（HP）
     beam-damage: 3.0
 
-# Three independent weapons; damage per target per attack.
+# 追加兵装
 advanced-weapons:
+  # エピオン
   epyon:
+    # 有効化（true=有効、false=無効）
     enabled: true
+    # ダメージ（HP）
     damage: 1.5
+    # 個別ダメージを指定しない場合は共通damageを使用
+    # ビームソードの射程・探索距離（ブロック）
+    sword-range: 3.4
+    # ビームソードのクールタイム（tick）
+    sword-cooldown-ticks: 6
+    # ヒートロッドの射程・探索距離（ブロック）
+    rod-range: 5.6
+    # ヒートロッドのクールタイム（tick）
+    rod-cooldown-ticks: 26
+  # ヘビーアームズ
   heavyarms:
+    # 有効化（true=有効、false=無効）
     enabled: true
+    # ダメージ（HP）
     damage: 0.5
-    # Gatling-specific hit interval per target, in ticks.
+    # ガトリング専用の被弾無敵時間を適用するか
     bypass-hurt-cooldown: true
+    # 同一対象の被弾間隔（tick）
     hurt-cooldown-ticks: 5
+    # 射程・探索距離（ブロック）
+    range: 36.0
+    # 0は従来の1,1,2tick周期。正の数は固定間隔。
+    # 射撃間隔（tick）
+    fire-interval-ticks: 0
+  # フリーダム
   freedom:
+    # 有効化（true=有効、false=無効）
     enabled: true
+    # ダメージ（HP）
     damage: 1.5
+    # ライフルの射程・探索距離（ブロック）
+    rifle-range: 48.0
+    # ライフルのクールタイム（tick）
+    rifle-cooldown-ticks: 12
+    # フルバーストの射程・探索距離（ブロック）
+    full-burst-range: 48.0
+    # フルバーストのクールタイム（tick）
+    full-burst-cooldown-ticks: 80
+    # ロックオンの射程・探索距離（ブロック）
+    lock-range: 36.0
 
-# Motion weapons: HP, ticks and blocks.
+# 動作型兵装
 motion-weapons:
+  # ハイパーハンマー
   hammer:
+    # 有効化（true=有効、false=無効）
     enabled: true
+    # ダメージ（HP）
     damage: 1.5
+    # クールタイム（tick）
     cooldown-ticks: 20
+    # 射程・探索距離（ブロック）
     range: 7.0
+    # 薙ぎ払いの当たり判定半径（ブロック）
+    sweep-hit-radius: 0.60
+    # 投擲の当たり判定半径（ブロック）
+    throw-hit-radius: 0.55
+  # デスティニー
   destiny:
+    # 有効化（true=有効、false=無効）
     enabled: true
+    # ダメージ（HP）
     damage: 1.5
+    # クールタイム（tick）
     cooldown-ticks: 100
+    # 突進の時間（tick）
     dash-ticks: 12
+    # 突進速度（ブロック/tick、実際の移動距離は衝突等に依存）
     dash-speed: 1.05
+    # 当たり判定半径（ブロック）
+    hit-radius: 0.85

@@ -134,6 +134,8 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
             saveConfig();
         }
         DamageSettings.upgradeOnce(this);
+        getConfig().options().copyDefaults(true);
+        saveConfig();
         itemKey = new NamespacedKey(this, "funnel_weapon");
         displayKey = new NamespacedKey(this, "funnel_drone_display");
         variantKey = new NamespacedKey(this, "funnel_variant");
