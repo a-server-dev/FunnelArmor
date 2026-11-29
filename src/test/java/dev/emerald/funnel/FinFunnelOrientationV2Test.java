@@ -35,10 +35,14 @@ class FinFunnelOrientationV2Test {
                 var muzzle = new org.joml.Vector3f(-1, 0, 0);
                 rotation.transform(muzzle);
                 assertEquals(-1, muzzle.dot(outward.normalize()), 1e-6);
-                float scale = 1.45f;
-                var offset = FinBarrierGeometry.emitterOffset(rotation, scale,
-                        new FinBarrierGeometry.ArmPose(0, 0, 0));
-                assertEquals(0, offset.add(muzzle.mul((8f - 1.5f) / 16f * scale)).length(), 1e-6);
+                for (float scale : new float[]{.8f, 1.45f, 3f}) {
+                    var contact = FinBarrierGeometry.CONTACT_IN_MODEL.vector()
+                            .sub(8, 8, 8).mul(scale / 16);
+                    var center = rotation.transform(new org.joml.Vector3f(contact));
+                    var offset = FinBarrierGeometry.emitterOffset(rotation, scale,
+                            new FinBarrierGeometry.ArmPose(0, 0, 0));
+                    assertEquals(0, offset.add(center).length(), 1e-6);
+                }
             }
         }
     }

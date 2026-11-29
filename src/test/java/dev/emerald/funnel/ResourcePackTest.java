@@ -709,6 +709,22 @@ class ResourcePackTest {
                     if (path.matches("assets/funnel/models/item/funnel_drone_1_barrier_(upper|lower|core)\\.json")) {
                         JsonObject model = parse(zip.readAllBytes());
                         counts.put(path, model.getAsJsonArray("elements").size());
+                        if (path.endsWith("_core.json")) {
+                            var contact = FinBarrierGeometry.CONTACT_IN_MODEL;
+                            double[] xyz = {contact.right(), contact.up(), contact.forward()};
+                            boolean withinSolid = false;
+                            for (var raw : model.getAsJsonArray("elements")) {
+                                var cube = raw.getAsJsonObject();
+                                if (cube.has("rotation")) continue;
+                                boolean inside = true;
+                                for (int axis = 0; axis < 3; axis++) {
+                                    inside &= cube.getAsJsonArray("from").get(axis).getAsDouble() < xyz[axis]
+                                            && xyz[axis] < cube.getAsJsonArray("to").get(axis).getAsDouble();
+                                }
+                                withinSolid |= inside;
+                            }
+                            assertTrue(withinSolid, "The barrier vertex must touch the solid hinge");
+                        }
                         assertEquals(180, model.getAsJsonObject("display").getAsJsonObject("fixed")
                                 .getAsJsonArray("rotation").get(1).getAsInt());
                         assertEquals("funnel:item/funnel_drone_1",

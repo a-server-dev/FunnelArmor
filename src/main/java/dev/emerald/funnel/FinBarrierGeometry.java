@@ -47,11 +47,15 @@ public final class FinBarrierGeometry {
                 .getNormalizedRotation(new Quaternionf());
     }
 
-    /** Translation of the display pivot that puts the muzzle at the vertex. */
+    // Center of a solid cuboid in the hinge model, in Blockbench coordinates.
+    static final Point CONTACT_IN_MODEL = new Point(14.28, 7.94, 8.1);
+
+    /** Put the solid hinge on the barrier vertex, then articulate each arm around it. */
     public static Vector3f emitterOffset(Quaternionf rotation, float scale, ArmPose arm) {
         return rotation.transform(new Vector3f(
-                (8f - 1.5f) / 16f * scale + (float) arm.shiftX(),
-                (float) arm.shiftY(), 0));
+                (float) ((8 - CONTACT_IN_MODEL.right()) * scale / 16 + arm.shiftX()),
+                (float) ((8 - CONTACT_IN_MODEL.up()) * scale / 16 + arm.shiftY()),
+                (float) ((8 - CONTACT_IN_MODEL.forward()) * scale / 16)));
     }
 
     /**
