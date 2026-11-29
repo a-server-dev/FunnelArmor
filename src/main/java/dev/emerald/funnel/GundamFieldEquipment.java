@@ -28,6 +28,8 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerAnimationEvent;
+import org.bukkit.event.player.PlayerAnimationType;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractAtEntityEvent;
@@ -47,9 +49,9 @@ final class GundamFieldEquipment implements Listener {
     enum Kind {
         AKATSUKI("akatsuki", "§6アカツキ ヤタノカガミ", "§eF: 正面のビームを照準方向へ反射"),
         WAVERIDER("waverider", "§bZガンダム ウェイブライダー", "§eF: 呼び出し / 格納",
-                "§b降下完了後に右クリック: 搭乗", "§7WASDで地上移動 / しゃがみで降車"),
+                "§b右クリック: 搭乗 / 搭乗中はビーム・ライフル", "§d搭乗中の左クリック: バルカン砲", "§7WASDで地上移動 / しゃがみで降車"),
         DENDROBIUM("dendrobium", "§fガンダム試作3号機 デンドロビウム", "§eF: オーキス呼び出し / 格納",
-                "§b降下完了後に右クリック: 搭乗", "§d搭乗中の右クリック: メガ・ビーム砲",
+                "§b降下完了後に右クリック: 搭乗", "§d搭乗中の右クリック: メガ・ビーム砲 / 左クリック: ミサイル斉射",
                 "§7WASDで低速地上移動 / しゃがみで降車"),
         BASE_JABBER("basejabber", "§aベースジャバー", "§eF: 呼び出し / 格納",
                 "§b右クリック: 操縦席へ搭乗 / 後部を右クリック: 同乗",
@@ -105,6 +107,7 @@ final class GundamFieldEquipment implements Listener {
     private final GroundHoverMounts mounts;
     private final Map<UUID, State> states = new HashMap<>();
     private final Map<UUID, EnumMap<Kind, Long>> cooldowns = new HashMap<>();
+    private final Map<UUID, Long> secondaryCooldowns = new HashMap<>();
     private BukkitTask task;
 
     GundamFieldEquipment(JavaPlugin plugin) {
@@ -123,6 +126,7 @@ final class GundamFieldEquipment implements Listener {
         mounts.stop();
         states.clear();
         cooldowns.clear();
+        secondaryCooldowns.clear();
     }
 
     ItemStack giftItem(String type) {
@@ -201,7 +205,13 @@ final class GundamFieldEquipment implements Listener {
         if (now - state.lastInput < 5) return;
         state.lastInput = now;
         switch (kind) {
-            case WAVERIDER, BASE_JABBER -> mounts.board(player);
+            case BASE_JABBER -> mounts.board(player);
+            case WAVERIDER -> {
+                if (!mounts.driving(player)) mounts.board(player);
+                else if (cooldown(player, kind, now, 19))
+                    fireMountedShot(player, mounts.weaponPort(player, 4.19, 17.49, 28.69),
+                            36, 4, Color.fromRGB(255, 117, 191), true);
+            }
             case DENDROBIUM -> {
                 if (!mounts.driving(player)) mounts.board(player);
                 else if (cooldown(player, kind, now, 58))
@@ -236,6 +246,25 @@ final class GundamFieldEquipment implements Listener {
                 }
             }
             default -> { }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onMountedAttack(PlayerAnimationEvent event) {
+        Player player = event.getPlayer();
+        Kind kind = held(player);
+        if (event.getAnimationType() != PlayerAnimationType.ARM_SWING || !usable(player)
+                || (kind != Kind.WAVERIDER && kind != Kind.DENDROBIUM) || !mounts.driving(player)) return;
+        long now = Bukkit.getCurrentTick();
+        if (secondaryCooldowns.getOrDefault(player.getUniqueId(), 0L) > now) return;
+        boolean salvo = kind == Kind.DENDROBIUM;
+        secondaryCooldowns.put(player.getUniqueId(), now + (salvo ? 65 : 10));
+        if (salvo) {
+            fireSalvo(player);
+        } else {
+            for (double x : new double[]{4.2, 11.8})
+                fireMountedShot(player, mounts.weaponPort(player, x, 11.63, 15.44),
+                        18, 1.6, Color.fromRGB(255, 210, 90), false);
         }
     }
 
@@ -280,6 +309,7 @@ final class GundamFieldEquipment implements Listener {
 
     private void tick() {
         long now = Bukkit.getCurrentTick();
+        secondaryCooldowns.values().removeIf(until -> until <= now);
         cooldowns.values().forEach(times -> times.values().removeIf(until -> until <= now));
         cooldowns.values().removeIf(Map::isEmpty);
         for (var it = states.entrySet().iterator(); it.hasNext();) {
@@ -367,15 +397,42 @@ final class GundamFieldEquipment implements Listener {
     }
 
     private void fireDendrobium(Player player) {
-        double range = 42;
+        fireMountedShot(player, mounts.cannonMuzzle(player), 42, 6, Color.fromRGB(244, 156, 255), true);
+    }
+
+    private Vector mountedAim(Player player, double range) {
         Location eye = player.getEyeLocation();
         var sight = trace(player, range, .22, entity -> shotTarget(player, entity));
-        Vector aim = sight == null ? eye.toVector().add(eye.getDirection().multiply(range))
-                : sight.getHitPosition();
-        Location muzzle = mounts.cannonMuzzle(player);
-        Vector direction = aim.subtract(muzzle.toVector());
-        if (direction.lengthSquared() < .01) direction = eye.getDirection();
-        shoot(player, muzzle, direction.normalize(), range, 6, Color.fromRGB(244, 156, 255), true);
+        return sight == null ? eye.toVector().add(eye.getDirection().multiply(range)) : sight.getHitPosition();
+    }
+
+    private void fireMountedShot(Player player, Location muzzle, double range, double damage, Color color, boolean energy) {
+        Vector direction = mountedAim(player, range).subtract(muzzle.toVector());
+        if (direction.lengthSquared() < .01) direction = player.getEyeLocation().getDirection();
+        shoot(player, muzzle, direction.normalize(), range, damage, color, energy);
+    }
+
+    private void fireSalvo(Player player) {
+        final double range = 28;
+        Vector aim = mountedAim(player, range);
+        Vector spread = player.getEyeLocation().getDirection().crossProduct(new Vector(0, 1, 0));
+        for (double x : new double[]{-6.35, -1.68, 17.68, 22.35}) {
+            Location port = mounts.weaponPort(player, x, 20.5, 14.25);
+            Vector line = aim.clone().add(spread.clone().multiply((x - 8) * .085)).subtract(port.toVector());
+            if (line.lengthSquared() < .01) continue;
+            Vector direction = line.clone().normalize();
+            double reach = Math.min(line.length() + .25, range);
+            var hit = player.getWorld().rayTrace(port, direction, reach, FluidCollisionMode.NEVER,
+                    true, .32, entity -> shotTarget(player, entity));
+            Vector impact = hit == null ? port.toVector().add(direction.clone().multiply(reach)) : hit.getHitPosition();
+            double length = impact.distance(port.toVector());
+            for (double step = .4; step < length; step += .65)
+                port.getWorld().spawnParticle(Particle.CLOUD,
+                        port.clone().add(direction.clone().multiply(step)), 1, .06, .06, .06, .01);
+            port.getWorld().spawnParticle(Particle.EXPLOSION, impact.toLocation(port.getWorld()), 1);
+            if (hit != null && hit.getHitEntity() instanceof LivingEntity target) target.damage(4, player);
+        }
+        player.getWorld().playSound(player.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, .9f, .8f);
     }
 
     private void shoot(Player player, double range, double damage, Color color, boolean energyBeam) {

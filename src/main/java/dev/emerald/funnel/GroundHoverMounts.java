@@ -31,7 +31,7 @@ import org.joml.Vector3f;
 final class GroundHoverMounts {
     enum Kind {
         WAVERIDER("waverider_hull", .20, 1.95f, 1.90f, 3.35, 15, false, 0, .34),
-        DENDROBIUM("dendrobium_hull", .13, 2.70f, 2.35f, 4.8, 4, false, .34, .53),
+        DENDROBIUM("dendrobium_hull", .13, 2.70f, 2.35f, 4.8, 4, false, .62, .87),
         BASE_JABBER("basejabber_hull", .20, 2.12f, 1.78f, 3.9, 9, true, 0, .24);
 
         final String model;
@@ -119,6 +119,8 @@ final class GroundHoverMounts {
         try {
             if (rearGround != null) {
                 rear = spawnSeat(rearGround);
+                enableSeatMotion(seat);
+                enableSeatMotion(rear);
                 rearBoarding = ground.getWorld().spawn(rearGround, Interaction.class, d -> {
                     d.setInteractionWidth(.9f);
                     d.setInteractionHeight(.72f);
@@ -133,7 +135,7 @@ final class GroundHoverMounts {
             hull = ground.getWorld().spawn(ground.clone().add(0, kind.hoverHeight + 3.8, 0), ItemDisplay.class, display -> {
                 display.setItemStack(item);
                 display.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
-                display.setTeleportDuration(1);
+                display.setTeleportDuration(kind == Kind.BASE_JABBER ? 3 : 1);
                 display.setInterpolationDuration(1);
                 display.setPersistent(false);
                 display.getPersistentDataContainer().set(marker, PersistentDataType.BYTE, (byte) 1);
@@ -163,6 +165,14 @@ final class GroundHoverMounts {
         });
     }
 
+    private static void enableSeatMotion(ArmorStand seat) {
+        seat.setCanTick(true);
+        // Armor stands with the NoGravity flag skip native travel entirely.
+        seat.setGravity(true);
+        var gravity = seat.getAttribute(Attribute.GRAVITY);
+        if (gravity != null) gravity.setBaseValue(0);
+    }
+
     boolean boardRear(Player player, Entity clicked) {
         for (Ride ride : rides.values()) {
             if (!clicked.equals(ride.rearBoarding) && !clicked.equals(ride.rear)) continue;
@@ -180,14 +190,20 @@ final class GroundHoverMounts {
     }
 
     Location cannonMuzzle(Player player) {
-        Ride ride = rides.get(player.getUniqueId());
-        Location center = ride.hull.getLocation();
+        return hullPoint(rides.get(player.getUniqueId()), -9.65, 12.30, 31.96);
+    }
+
+    Location weaponPort(Player player, double x, double y, double z) {
+        return hullPoint(rides.get(player.getUniqueId()), x, y, z);
+    }
+
+    private static Location hullPoint(Ride ride, double x, double y, double z) {
         Vector ahead = forward(ride.yaw);
         Vector side = new Vector(ahead.getZ(), 0, -ahead.getX());
-        // Model-space tip of the Dendrobium cannon, measured from the hull origin (8, 8, 8).
-        return center.add(ahead.multiply(23.96 / 16 * ride.kind.scale))
-                .add(side.multiply(-17.65 / 16 * ride.kind.scale))
-                .add(0, 4.30 / 16 * ride.kind.heightScale, 0);
+        return ride.hull.getLocation()
+                .add(ahead.multiply((z - 8) / 16 * ride.kind.scale))
+                .add(side.multiply((x - 8) / 16 * ride.kind.scale))
+                .add(0, (y - 8) / 16 * ride.kind.heightScale, 0);
     }
 
     boolean driving(Player player) {
@@ -256,15 +272,24 @@ final class GroundHoverMounts {
                 if (surface != null && clearance(surface)) next = surface;
             }
             Location rearNext = ride.rear == null ? null : rearPosition(next, heading);
-            if (ride.rear == null || rearNext != null) {
+            if (ride.kind == Kind.BASE_JABBER) {
+                // Native entity motion keeps the client's passenger attachment continuous.
+                Location safeCenter = rearNext == null ? center : next;
+                ride.seat.setVelocity(safeCenter.toVector().subtract(center.toVector()));
+                Location rearNow = ride.rear.getLocation();
+                if (rearNext != null) {
+                    ride.rear.setVelocity(rearNext.toVector().subtract(rearNow.toVector()));
+                    ride.yaw = heading;
+                } else {
+                    ride.rear.setVelocity(new Vector());
+                }
+                if (rearNow.distanceSquared(ride.rearBoarding.getLocation()) > .0001)
+                    ride.rearBoarding.teleport(rearNow);
+                if (safeCenter != center && age % 4 == 0) exhaustCloud(center, ahead);
+            } else {
                 if (next == center || ride.seat.teleport(next.clone().add(0, ride.kind.seatHeight, 0),
                         TeleportFlag.EntityState.RETAIN_PASSENGERS)) {
-                    if (rearNext != null && ride.rear.teleport(rearNext, TeleportFlag.EntityState.RETAIN_PASSENGERS))
-                        ride.rearBoarding.teleport(rearNext);
-                    if (next != center && age % 4 == 0) {
-                        next.getWorld().spawnParticle(Particle.CLOUD,
-                                next.clone().subtract(ahead.clone().multiply(.95)).add(0, .28, 0), 2, .16, .06, .16, .01);
-                    }
+                    if (next != center && age % 4 == 0) exhaustCloud(next, ahead);
                     center = next;
                     bank = yawChange * -.005;
                     ride.yaw = heading;
@@ -277,9 +302,22 @@ final class GroundHoverMounts {
         visible.setYaw(ride.yaw);
         visible.setPitch(0);
         ride.hull.teleport(visible);
+        if (ride.kind == Kind.DENDROBIUM && descent == 0 && age % 3 == 0) {
+            for (double x : new double[]{-4.7, 20.7}) {
+                Location exhaust = hullPoint(ride, x, 4.85, -7.1);
+                Vector trail = forward(ride.yaw).multiply(-.37).setY(-.43);
+                exhaust.getWorld().spawnParticle(Particle.SOUL_FIRE_FLAME, exhaust, 0,
+                        trail.getX(), trail.getY(), trail.getZ(), .35);
+            }
+        }
         ride.hull.setTransformation(new Transformation(new Vector3f(),
                 new Quaternionf().rotateZ((float) bank), new Vector3f(ride.kind.scale, ride.kind.heightScale,
                         ride.kind.scale), new Quaternionf()));
+    }
+
+    private static void exhaustCloud(Location location, Vector ahead) {
+        location.getWorld().spawnParticle(Particle.CLOUD,
+                location.clone().subtract(ahead.clone().multiply(.95)).add(0, .28, 0), 2, .16, .06, .16, .01);
     }
 
     private static Location rearPosition(Location center, float heading) {

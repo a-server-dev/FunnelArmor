@@ -320,6 +320,12 @@ def dendrobium():
         barrel(parts,x,12.4,2.48,-15.11,-14.68,"red")
         barrel(parts,x,12.4,1.75,-15.32,-15.07,"charcoal")
         barrel(parts,x,12.4,.61,-15.45,-15.21,"thruster")
+    # Vectored exhaust pods under the hull, angled aft and toward the ground.
+    pivot = ([-4.7, 7.05, -4.9], "x", -45)
+    pair(parts,[-6.7,5.21,-7.3],[-2.7,8.9,-2.10],"alloy",pivot)
+    pair(parts,[-6.52,5.44,-7.65],[-2.88,8.66,-7.02],"white",pivot)
+    pair(parts,[-6.14,5.85,-7.79],[-3.26,8.25,-7.60],"charcoal",pivot)
+    pair(parts,[-5.65,6.29,-7.85],[-3.75,7.80,-7.76],"thruster",pivot)
     return parts
 
 
