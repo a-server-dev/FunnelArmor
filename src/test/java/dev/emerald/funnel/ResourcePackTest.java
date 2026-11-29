@@ -650,6 +650,8 @@ class ResourcePackTest {
                 assertEquals(thirdPerson ? 1 : -.5, guardTranslation.get(1).getAsDouble(), .0001);
                 assertEquals(thirdPerson ? 0 : 1, idleTranslation.get(2).getAsDouble(), .0001);
                 assertEquals(thirdPerson ? 2 : 1.5, guardTranslation.get(2).getAsDouble(), .0001);
+                assertEquals(thirdPerson ? 1.545 : 1.62, idlePose.getAsJsonArray("scale").get(0).getAsDouble(), .0001);
+                assertEquals(thirdPerson ? 1.71 : 1.695, guardPose.getAsJsonArray("scale").get(0).getAsDouble(), .0001);
             }
         }
         // Inventory/fixed previews must not be affected by native hand pose tuning.
@@ -707,6 +709,8 @@ class ResourcePackTest {
                     if (path.matches("assets/funnel/models/item/funnel_drone_1_barrier_(upper|lower|core)\\.json")) {
                         JsonObject model = parse(zip.readAllBytes());
                         counts.put(path, model.getAsJsonArray("elements").size());
+                        assertEquals(180, model.getAsJsonObject("display").getAsJsonObject("fixed")
+                                .getAsJsonArray("rotation").get(1).getAsInt());
                         assertEquals("funnel:item/funnel_drone_1",
                                 model.getAsJsonObject("textures").get("0").getAsString());
                     }

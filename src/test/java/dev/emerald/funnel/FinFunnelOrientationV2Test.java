@@ -22,13 +22,25 @@ class FinFunnelOrientationV2Test {
         for (FinFormationMode m : new FinFormationMode[] {FinFormationMode.ORBIT,FinFormationMode.SPIRAL})
             assertFaces(FinFunnelOrientation.finFormationYaw(45,m,1,1,0),45,1,1);
     }
-    @Test void barrierCornersPointInAndFoldedTwoFaceAhead() {
-        for(int i=0;i<4;i++){
-            double r=i%2==0?-1.48:1.48, f=i<2?-1.48:1.48;
-            assertFaces(FinFunnelOrientation.barrierYaw(70,r,f,i,0),70,-r,-f);
+    @Test void allFourBarrierEmittersAimInwardIncludingTheVerticalApex() {
+        for (float yaw : new float[]{0, 90, 232}) {
+            double angle = Math.toRadians(yaw);
+            for (int i = 0; i < FinBarrierGeometry.VERTICES.size(); i++) {
+                var vertex = FinBarrierGeometry.VERTICES.get(i);
+                var outward = new org.joml.Vector3f(
+                        (float) (Math.cos(angle) * vertex.right() - Math.sin(angle) * vertex.forward()),
+                        (float) (vertex.up() - 1.15),
+                        (float) (Math.sin(angle) * vertex.right() + Math.cos(angle) * vertex.forward()));
+                var rotation = FinBarrierGeometry.emitterRotation(i, yaw);
+                var muzzle = new org.joml.Vector3f(-1, 0, 0);
+                rotation.transform(muzzle);
+                assertEquals(-1, muzzle.dot(outward.normalize()), 1e-6);
+                float scale = 1.45f;
+                var offset = FinBarrierGeometry.emitterOffset(rotation, scale,
+                        new FinBarrierGeometry.ArmPose(0, 0, 0));
+                assertEquals(0, offset.add(muzzle.mul((8f - 1.5f) / 16f * scale)).length(), 1e-6);
+            }
         }
-        for(int i=4;i<6;i++)
-            assertFaces(FinFunnelOrientation.barrierYaw(70,0.5,-0.7,i,0),70,0,1);
     }
     @Test void adjustmentAndLegacyMathAreFinite() {
         assertEquals(-90,FinFunnelOrientation.towardRelative(0,0,1,0),1.e-7);

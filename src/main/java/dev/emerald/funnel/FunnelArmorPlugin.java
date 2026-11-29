@@ -46,6 +46,7 @@ import org.bukkit.util.Vector;
 import org.bukkit.util.Transformation;
 import org.joml.AxisAngle4f;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.io.IOException;
@@ -79,6 +80,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
     private final Map<UUID, Long> shieldToggleTicks = new ConcurrentHashMap<>();
     private final Set<UUID> finBarrierGuards = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Double> finBarrierProgress = new ConcurrentHashMap<>();
+    private final Map<UUID, Float> finBarrierYaws = new ConcurrentHashMap<>();
     private final Map<UUID, List<ItemDisplay>> finBarrierDisplays = new ConcurrentHashMap<>();
     /** Five non-colliding white stained-glass BlockDisplays: 4 walls and a roof. */
     private final Map<UUID, List<ItemDisplay>> finGlassDisplays = new ConcurrentHashMap<>();
@@ -583,6 +585,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
         finBarrierHealth.remove(id);
         finBarrierGuards.remove(id);
         finBarrierProgress.remove(id);
+        finBarrierYaws.remove(id);
         List<ItemDisplay> old = finBarrierDisplays.remove(id);
         if (old != null) for (ItemDisplay d : old) if (d.isValid()) d.remove();
         removeFinGlass(id);
@@ -611,30 +614,29 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
         if (prev != null && tick >= prev && tick - prev < 5) return;
         finBarrierToggleTicks.put(id, tick);
         boolean deployed = FinBarrierToggleState.toggle(finBarrierGuards, id);
-        if (deployed) finBarrierHealth.put(id, new BarrierDurability.State(0, 0));
-        else finBarrierHealth.remove(id);
+        if (deployed) {
+            finBarrierYaws.putIfAbsent(id, player.getLocation().getYaw());
+            finBarrierHealth.put(id, new BarrierDurability.State(0, 0));
+        } else finBarrierHealth.remove(id);
         updateFinBarrierDisplays(player, finBarrierProgress.getOrDefault(id, 0.0));
     }
+    private Location finBarrierFrame(Player player) {
+        Location frame = player.getLocation();
+        frame.setYaw(finBarrierYaws.getOrDefault(player.getUniqueId(), frame.getYaw()));
+        return frame;
+    }
+
     private Location finBarrierLocation(Player player, int i, double progress) {
         FinBarrierGeometry.Point pose = FinBarrierGeometry.pose(i, progress);
-        double yaw = Math.toRadians(player.getLocation().getYaw());
-        Location point = player.getLocation().add(
-                Math.cos(yaw) * pose.right() - Math.sin(yaw) * pose.forward(),
-                pose.up(),
-                Math.sin(yaw) * pose.right() + Math.cos(yaw) * pose.forward());
-        // Keep the validated formation yaw. The separate upper/lower arm
-        // displays articulate vertically; no whole-funnel yaw splay.
-        point.setYaw(FinFunnelOrientation.barrierYaw(
-                player.getLocation().getYaw(), i == 0 ? 0 : pose.right(), i == 0 ? 0 : pose.forward(), i,
-                getConfig().getDouble("fin-funnel.yaw-adjustment-degrees", 180.0)));
+        Location point = finBarrierFrame(player);
+        double yaw = Math.toRadians(point.getYaw());
+        point.add(Math.cos(yaw) * pose.right() - Math.sin(yaw) * pose.forward(),
+                pose.up(), Math.sin(yaw) * pose.right() + Math.cos(yaw) * pose.forward());
+        point.setYaw(0);
+        point.setPitch(0);
         return point;
     }
-    /**
-     * Four ν-fin funnels each render as three synchronized display parts:
-     * upper arm, lower arm, and the fixed hinge. The arms open independently
-     * in their vertical model plane, so the U tips spread without yawing the
-     * entire funnel diagonally across the barrier.
-     */
+
     private static final int FIN_BARRIER_DISPLAYS = FinBarrierGeometry.VERTICES.size() * 3;
 
     private void updateFinBarrierDisplays(Player player, double progress) {
@@ -691,23 +693,19 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
         // Signed: positive opens in the corrected direction; negative reverses.
         double opening = FinTipAngleSetting.effective(
                 getConfig().get("fin-barrier.fin-tip-open-degrees"));
-        for (int slot = 0; slot < FIN_BARRIER_DISPLAYS; slot++) {
-            ItemDisplay display = displays.get(slot);
-            int finIndex = slot / 3;
-            display.teleport(finBarrierLocation(player, finIndex, progress));
-            if (slot % 3 != 2) {
-                boolean upper = slot % 3 == 0;
-                FinBarrierGeometry.ArmPose pose = FinBarrierGeometry.armPose(
-                        upper, progress, opening, scale);
+        float yaw = finBarrierFrame(player).getYaw();
+        for (int vertex = 0; vertex < FinBarrierGeometry.VERTICES.size(); vertex++) {
+            Location location = finBarrierLocation(player, vertex, progress);
+            Quaternionf emitter = FinBarrierGeometry.emitterRotation(vertex, yaw);
+            for (int part = 0; part < 3; part++) {
+                ItemDisplay display = displays.get(vertex * 3 + part);
+                var arm = part == 2 ? new FinBarrierGeometry.ArmPose(0, 0, 0)
+                        : FinBarrierGeometry.armPose(part == 0, progress, opening, scale);
+                display.teleport(location);
                 display.setTransformation(new Transformation(
-                        new Vector3f((float) pose.shiftX(), (float) pose.shiftY(), 0f),
-                        new AxisAngle4f((float) Math.toRadians(pose.angleDegrees()),
-                                0f, 0f, 1f),
-                        new Vector3f(scale, scale, scale), new AxisAngle4f()));
-            } else {
-                display.setTransformation(new Transformation(
-                        new Vector3f(), new AxisAngle4f(),
-                        new Vector3f(scale, scale, scale), new AxisAngle4f()));
+                        FinBarrierGeometry.emitterOffset(emitter, scale, arm),
+                        new Quaternionf(emitter).rotateZ((float) Math.toRadians(arm.angleDegrees())),
+                        new Vector3f(scale, scale, scale), new Quaternionf()));
             }
         }
     }
@@ -786,7 +784,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
     private boolean finBarrierIntersects(Player player, Projectile projectile) {
         Vector motion = projectile.getVelocity();
         if (motion.lengthSquared() < 1.0e-8) return false;
-        Location base = player.getLocation();
+        Location base = finBarrierFrame(player);
         double yaw = Math.toRadians(base.getYaw());
         Vector right = new Vector(Math.cos(yaw), 0, Math.sin(yaw));
         Vector front = new Vector(-Math.sin(yaw), 0, Math.cos(yaw));
@@ -1634,7 +1632,11 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
                 if (hit < closest) { closest = hit; closestOwner = owner; }
             }
             if (finBarrierActive(owner)) {
-                double t = FinBarrierGeometry.entryT(aR, aY, aF, bR, bY, bF);
+                double finYaw = Math.toRadians(finBarrierFrame(owner).getYaw());
+                Vector finRight = new Vector(Math.cos(finYaw), 0, Math.sin(finYaw));
+                Vector finFront = new Vector(-Math.sin(finYaw), 0, Math.cos(finYaw));
+                double t = FinBarrierGeometry.entryT(ra.dot(finRight), aY, ra.dot(finFront),
+                        rb.dot(finRight), bY, rb.dot(finFront));
                 double hit = t * length;
                 if (Double.isFinite(hit) && hit < closest) {
                     closest = hit;

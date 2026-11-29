@@ -39,13 +39,4 @@ public final class FinFunnelOrientation {
                 ? towardRelative(playerYaw, right, forward, extraYawDegrees)
                 : towardRelative(playerYaw, 0, 1, extraYawDegrees);
     }
-
-    public static float barrierYaw(float playerYaw, double right, double forward,
-                                   int index, double extraYawDegrees) {
-        if (index < 0 || index >= 6) throw new IllegalArgumentException("Fin index 0..5");
-        // The apex has no horizontal inward direction, so keep it facing forward.
-        return index < 4 && Math.hypot(right, forward) > 1.0e-10
-                ? towardRelative(playerYaw, -right, -forward, extraYawDegrees)
-                : towardRelative(playerYaw, 0, 1, extraYawDegrees);
-    }
 }

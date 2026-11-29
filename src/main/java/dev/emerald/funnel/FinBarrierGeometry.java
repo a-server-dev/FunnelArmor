@@ -1,6 +1,9 @@
 package dev.emerald.funnel;
 import java.util.List;
+import org.joml.Matrix3f;
+import org.joml.Quaternionf;
 import org.joml.Vector3d;
+import org.joml.Vector3f;
 
 /** Player-relative vertices, animated emitters and entry tests for the fin barrier. */
 public final class FinBarrierGeometry {
@@ -27,6 +30,28 @@ public final class FinBarrierGeometry {
         double side = index % 2 == 0 ? -.55 : .55;
         return new Point(mix(side, end.right(), p), mix(1.62, end.up(), p),
                 mix(-.72 - (index / 2) * .12, end.forward(), p));
+    }
+
+    public static Quaternionf emitterRotation(int vertex, float deploymentYaw) {
+        Point point = VERTICES.get(vertex);
+        double yaw = Math.toRadians(deploymentYaw);
+        float cos = (float) Math.cos(yaw), sin = (float) Math.sin(yaw);
+        // Local -X points from the emitter toward the barrier interior.
+        var x = new Vector3f((float) (cos * point.right() - sin * point.forward()),
+                (float) (point.up() - 1.15), (float) (sin * point.right() + cos * point.forward())).normalize();
+        Vector3f z = vertex == 0
+                ? new Vector3f(-sin, 0, cos)
+                : x.cross(0, 1, 0, new Vector3f()).normalize();
+        Vector3f y = z.cross(x, new Vector3f()).normalize();
+        return new Matrix3f().setColumn(0, x).setColumn(1, y).setColumn(2, z)
+                .getNormalizedRotation(new Quaternionf());
+    }
+
+    /** Translation of the display pivot that puts the muzzle at the vertex. */
+    public static Vector3f emitterOffset(Quaternionf rotation, float scale, ArmPose arm) {
+        return rotation.transform(new Vector3f(
+                (8f - 1.5f) / 16f * scale + (float) arm.shiftX(),
+                (float) arm.shiftY(), 0));
     }
 
     /**
