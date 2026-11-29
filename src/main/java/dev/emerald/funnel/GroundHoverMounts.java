@@ -48,6 +48,7 @@ final class GroundHoverMounts {
 
     private static final int DESCENT_TICKS = 20;
     private static final double REAR_OFFSET = 1.05;
+    private static final float CANOPY_VERTICAL_SCALE = 1.56f;
     private final NamespacedKey marker;
     private final Map<UUID, Ride> rides = new HashMap<>();
 
@@ -166,7 +167,7 @@ final class GroundHoverMounts {
         Vector side = new Vector(ahead.getZ(), 0, -ahead.getX());
         return center.add(ahead.multiply(21.0 / 16 * ride.kind.scale))
                 .add(side.multiply(-20.5 / 16 * ride.kind.scale))
-                .add(0, .45 / 16 * ride.kind.scale, 0);
+                .add(0, .45 / 16 * Math.max(ride.kind.scale, CANOPY_VERTICAL_SCALE), 0);
     }
 
     boolean driving(Player player) {
@@ -231,7 +232,7 @@ final class GroundHoverMounts {
                                 next.clone().subtract(ahead.clone().multiply(.95)).add(0, .28, 0), 2, .16, .06, .16, .01);
                     }
                     center = next;
-                    bank = yawChange * -.012;
+                    bank = yawChange * -.005;
                     ride.yaw = heading;
                 }
             }
@@ -242,7 +243,8 @@ final class GroundHoverMounts {
         visible.setPitch(0);
         ride.hull.teleport(visible);
         ride.hull.setTransformation(new Transformation(new Vector3f(),
-                new Quaternionf().rotateZ((float) bank), new Vector3f(ride.kind.scale), new Quaternionf()));
+                new Quaternionf().rotateZ((float) bank), new Vector3f(ride.kind.scale, Math.max(ride.kind.scale, CANOPY_VERTICAL_SCALE),
+                        ride.kind.scale), new Quaternionf()));
     }
 
     private static Location rearPosition(Location center, float heading) {
@@ -266,7 +268,7 @@ final class GroundHoverMounts {
 
     private static boolean clearance(Location base) {
         for (double x : new double[]{-.27, .27}) for (double z : new double[]{-.27, .27}) {
-            for (double y : new double[]{.07, .8, 1.65, 2.22}) {
+            for (double y : new double[]{.07, .8, 1.65, 2.55}) {
                 Location corner = base.clone().add(x, y, z);
                 if (!base.getWorld().isChunkLoaded(corner.getBlockX() >> 4, corner.getBlockZ() >> 4)
                         || !corner.getBlock().isPassable() || corner.getBlock().isLiquid()) return false;

@@ -352,9 +352,9 @@ class ResourcePackTest {
                         }
                         for (var element : model.getAsJsonArray("elements")) {
                             for (var face : element.getAsJsonObject().getAsJsonObject("faces").entrySet()) {
-                                assertEquals("#0", face.getValue().getAsJsonObject()
-                                        .get("texture").getAsString(),
-                                        entry.getName() + ": " + face.getKey());
+                                String reference = face.getValue().getAsJsonObject().get("texture").getAsString();
+                                assertTrue(reference.startsWith("#") && model.getAsJsonObject("textures")
+                                        .has(reference.substring(1)), entry.getName() + ": " + face.getKey());
                             }
                         }
                         checked++;
@@ -368,6 +368,31 @@ class ResourcePackTest {
         }
     }
 
+
+    @Test void everyGroundHoverHullHasWindowsAndAnOpenSeatVolume() throws Exception {
+        for (String id : java.util.List.of("waverider", "dendrobium", "basejabber")) {
+            var path = java.nio.file.Path.of("resourcepack/assets/funnel/models/item", id + "_hull.json");
+            var model = com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(path)).getAsJsonObject();
+            assertEquals("funnel:item/hover_cockpit_glass",
+                    model.getAsJsonObject("textures").get("glass").getAsString());
+            int panes = 0;
+            for (var value : model.getAsJsonArray("elements")) {
+                var element = value.getAsJsonObject();
+                if (element.getAsJsonObject("faces").entrySet().stream().anyMatch(face -> "#glass".equals(
+                        face.getValue().getAsJsonObject().get("texture").getAsString()))) panes++;
+                for (double seatZ : id.equals("basejabber") ? new double[]{8, -4.17} : new double[]{8}) {
+                    double[] seat = {8, 20, seatZ};
+                    boolean insideSolid = true;
+                    for (int axis = 0; axis < 3; axis++) {
+                        insideSolid &= element.getAsJsonArray("from").get(axis).getAsDouble() < seat[axis]
+                                && seat[axis] < element.getAsJsonArray("to").get(axis).getAsDouble();
+                    }
+                    assertFalse(insideSolid, id + " seat must fit inside the canopy");
+                }
+            }
+            assertEquals(4, panes, id);
+        }
+    }
 
     @Test
     void twinBusterUsesSeparateThirdPersonRiflesAndCombinedFirstPerson() throws Exception {
