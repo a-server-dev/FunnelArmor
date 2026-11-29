@@ -31,9 +31,9 @@ import org.joml.Vector3f;
 /** Ground-limited mounts with separate seat and hover rendering. */
 final class GroundHoverMounts {
     enum Kind {
-        WAVERIDER("waverider_hull", .20, 1.95f, 1.90f, 3.35, 15, false, 0, .34),
-        DENDROBIUM("dendrobium_hull", .13, 2.70f, 2.35f, 4.8, 4, false, .62, .87),
-        BASE_JABBER("basejabber_hull", .20, 2.12f, 1.78f, 3.9, 9, true, 0, .24);
+        WAVERIDER("waverider_hull", .22, 1.95f, 1.90f, 3.35, 15, false, 0, .34),
+        DENDROBIUM("dendrobium_hull", .15, 2.70f, 2.35f, 4.8, 4, false, .62, .87),
+        BASE_JABBER("basejabber_hull", .22, 2.12f, 1.78f, 3.9, 9, true, 0, .24);
 
         final String model;
         final double speed, approach, turn, seatHeight, hoverHeight;
@@ -58,7 +58,7 @@ final class GroundHoverMounts {
     private static final double REAR_OFFSET = 1.5;
     private static final double BOARDING_REACH_SQUARED = 5.5 * 5.5;
     private static final int RIDER_CONCEALMENT_TICKS = 5;
-    private static final int RAM_TICKS = 12;
+    private static final int RAM_TICKS = 5 * 20;
     private static final double RAM_STEP = .24;
     private static final long RAM_LOCKOUT_MILLIS = 60_000;
     private final JavaPlugin plugin;
