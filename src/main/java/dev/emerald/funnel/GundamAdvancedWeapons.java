@@ -539,7 +539,7 @@ final class GundamAdvancedWeapons implements Listener {
         boolean held=holdingTrigger(p,s);
         if(held&&p.getActiveItemRemainingTime()<200)p.setActiveItemRemainingTime(72000);
         boolean wasFiring=s.firing;
-        s.firing=held&&!s.overheated&&s.missileTarget==null;
+        s.firing=held&&!s.overheated;
         if(s.firing&&!wasFiring){
             s.gatlingPhase=0;
             p.getWorld().playSound(p.getLocation(),Sound.BLOCK_PISTON_EXTEND,.6f,1.5f);
