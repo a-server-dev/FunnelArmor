@@ -605,6 +605,9 @@ final class GundamHeavyWeapons implements Listener {
         w.spawnParticle(Particle.SMOKE,start,32,.28,.28,.28,.035);
         w.spawnParticle(Particle.CLOUD,start,24,.22,.22,.22,.04);
         w.spawnParticle(Particle.FLAME,start,18,.15,.15,.15,.035);
+        w.spawnParticle(Particle.ELECTRIC_SPARK,start,24,.20,.20,.20,.17);
+        Location exhaust=start.clone().subtract(view.clone().multiply(.75));
+        w.spawnParticle(Particle.CAMPFIRE_SIGNAL_SMOKE,exhaust,8,.25,.16,.25,.035);
         Vector recoil=front(p.getLocation()).multiply(-.28);
         p.setVelocity(p.getVelocity().add(recoil));
         // The shell is a cosmetic projectile only. No TNT, world mutation or
@@ -613,11 +616,17 @@ final class GundamHeavyWeapons implements Listener {
             double travelled=0;
             @Override public void run(){
                 if(!p.isOnline()||!w.equals(p.getWorld())){cancel();return;}
+                double previous=travelled;
                 travelled=Math.min(length,travelled+1.9);
                 Location at=start.clone().add(dir.clone().multiply(travelled));
-                w.spawnParticle(Particle.FLAME,at,8,.13,.13,.13,.03);
-                w.spawnParticle(Particle.SMOKE,at,16,.22,.22,.22,.025);
-                w.spawnParticle(Particle.END_ROD,at,3,.07,.07,.07,.01);
+                for(int step=1;step<=4;step++){
+                    double distance=previous+(travelled-previous)*step/4;
+                    Location trail=start.clone().add(dir.clone().multiply(distance));
+                    w.spawnParticle(Particle.FLAME,trail,2,.10,.10,.10,.02);
+                    w.spawnParticle(Particle.SMOKE,trail,4,.17,.17,.17,.025);
+                }
+                w.spawnParticle(Particle.END_ROD,at,5,.09,.09,.09,.02);
+                w.spawnParticle(Particle.ELECTRIC_SPARK,at,5,.20,.20,.20,.08);
                 if(travelled>=length-.001){
                     cancel();
                     atomicBlast(p,destination);
@@ -632,6 +641,7 @@ final class GundamHeavyWeapons implements Listener {
         double baseDamage=weaponDamage("atomic.damage",1.5);
         w.playSound(origin,Sound.ENTITY_GENERIC_EXPLODE,3f,.52f);
         w.playSound(origin,Sound.BLOCK_BEACON_DEACTIVATE,2.6f,.5f);
+        w.spawnParticle(Particle.EXPLOSION_EMITTER,origin,1,0,0,0,0);
         w.spawnParticle(Particle.EXPLOSION,origin,14,1.15,1.15,1.15,.025);
         w.spawnParticle(Particle.FLASH,origin,4,.65,.65,.65,0,Color.fromRGB(255,245,210));
         w.spawnParticle(Particle.CLOUD,origin,60,1.4,.65,1.4,.06);
@@ -658,29 +668,58 @@ final class GundamHeavyWeapons implements Listener {
                 push.setY(.35);t.setVelocity(t.getVelocity().add(push));
             }
         }
-        // Bounded, short-lived animated mushroom cloud. No blocks are changed.
+        animateAtomicBlast(origin,radius);
+    }
+
+    private void animateAtomicBlast(Location origin,double radius) {
+        World world=origin.getWorld();
+        double size=Math.clamp(radius,3,14);
+        var hot=new Particle.DustOptions(Color.fromRGB(255,201,93),1.8f);
+        var ember=new Particle.DustOptions(Color.fromRGB(255,92,35),1.35f);
+        int chunkX=origin.getBlockX()>>4;
+        int chunkZ=origin.getBlockZ()>>4;
+        // Render the leading flash, a trailing pressure ring and the rising
+        // cloud on one task with a fixed particle budget per frame.
         new org.bukkit.scheduler.BukkitRunnable(){
-            int frame=0;
+            int frame;
             @Override public void run(){
-                if(frame++>=22){cancel();return;}
-                double ring=(frame/22.0)*radius*1.35;
-                int count=34;
-                for(int i=0;i<count;i++){
-                    double theta=i*Math.PI*2/count;
-                    Location ringPoint=origin.clone().add(Math.cos(theta)*ring,
-                        .13+frame*.12,Math.sin(theta)*ring);
-                    w.spawnParticle(frame<5?Particle.FLAME:Particle.SMOKE,
-                        ringPoint,1,0,0,0,0);
+                if(frame>=30||!world.isChunkLoaded(chunkX,chunkZ)){
+                    cancel();
+                    return;
                 }
-                Location stem=origin.clone().add(0,frame*.47,0);
-                w.spawnParticle(Particle.CLOUD,stem,19,.32,.32,.32,.045);
-                w.spawnParticle(Particle.SMOKE,stem,16,.60,.34,.60,.025);
-                if(frame>=6){
-                    Location crown=origin.clone().add(0,5.4,0);
-                    w.spawnParticle(Particle.CLOUD,crown,40,
-                        1.5+frame*.10,.48,1.5+frame*.10,.035);
-                    w.spawnParticle(Particle.SMOKE,crown,20,1.4+frame*.08,.45,1.4+frame*.08,.03);
+                if(frame<13){
+                    double distance=size*1.35*(frame+1)/13;
+                    for(int i=0;i<32;i++){
+                        double angle=i*Math.TAU/32+frame*.11;
+                        double x=Math.cos(angle)*distance;
+                        double z=Math.sin(angle)*distance;
+                        Location wave=origin.clone().add(x,.25,z);
+                        world.spawnParticle(Particle.DUST,wave,1,0,0,0,0,frame<5?hot:ember);
+                        if(i%2==0){
+                            Location wake=origin.clone().add(x*.72,.6,z*.72);
+                            world.spawnParticle(Particle.CLOUD,wake,2,.15,.12,.15,.015);
+                        }
+                    }
                 }
+                if(frame<9){
+                    Location fireball=origin.clone().add(0,.5+frame*.32,0);
+                    double spread=size*(.11+frame*.021);
+                    world.spawnParticle(Particle.FLAME,fireball,28,spread,spread,spread,.07);
+                    world.spawnParticle(Particle.ELECTRIC_SPARK,fireball,18,spread,.5,spread,.18);
+                }
+                double rise=Math.min(1.35,(frame+1)/18.0)*size;
+                Location stem=origin.clone().add(0,rise*.55,0);
+                world.spawnParticle(Particle.SMOKE,stem,20,size*.10,rise*.22,size*.10,.025);
+                if(frame>=4){
+                    Location crown=origin.clone().add(0,rise,0);
+                    double width=size*Math.min(.56,.15+frame*.021);
+                    world.spawnParticle(Particle.CLOUD,crown,38,width,size*.09,width,.035);
+                    world.spawnParticle(Particle.CAMPFIRE_SIGNAL_SMOKE,crown,12,
+                        width*.8,size*.11,width*.8,.02);
+                }
+                if(frame==5)
+                    world.playSound(origin,Sound.ENTITY_GENERIC_EXPLODE,1.6f,.5f);
+                frame++;
             }
         }.runTaskTimer(plugin,0L,2L);
     }

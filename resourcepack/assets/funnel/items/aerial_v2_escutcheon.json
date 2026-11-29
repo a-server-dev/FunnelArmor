@@ -1,6 +1,1 @@
-{
-  "model": {
-    "type": "minecraft:model",
-    "model": "funnel:item/aerial_v2_escutcheon"
-  }
-}
+{"model":{"type":"minecraft:model","model":"funnel:item/aerial_v3_escutcheon"}}

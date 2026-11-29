@@ -61,7 +61,7 @@ final class AerialCombat implements Listener {
     private final NamespacedKey formKey;
     private final NamespacedKey displayKey;
     private final Map<UUID, State> active = new HashMap<>();
-    // Isolated OP-only visual previews: never replace approved live equipment.
+    // Isolated OP-only previews of the active bit and shield models.
     private final Map<UUID, ItemDisplay> bitFirstPreviews = new HashMap<>();
     // Retain cooldowns even when a player unequips a controller or changes world.
     private final Map<UUID, Long> shieldCooldowns = new HashMap<>();
@@ -458,15 +458,14 @@ final class AerialCombat implements Listener {
         });
     }
 
-    // New bit-first model heights vary; normalize each live ItemDisplay to
-    // approximately 12.8 model pixels (0.8 blocks), not the old meshes' scale.
-    private static final float[] NORMALIZED_BIT_SCALES = {
-            2.06452f, 1.94529f, 1.94529f, 2.65010f, 4.02516f, 4.02516f,
-            0.86022f, 0.86022f, 2.86996f, 1.53477f, 1.53477f
+    // Authored lengths for the three bit profiles, in model pixels.
+    private static final float[] BIT_HEIGHTS = {
+            4.32f, 3.40f, 3.40f, 4.32f, 3.40f, 3.40f,
+            8.82f, 8.82f, 4.32f, 3.40f, 3.40f
     };
 
     private float bitScale(int i) {
-        return NORMALIZED_BIT_SCALES[i]
+        return 12.8f / BIT_HEIGHTS[i]
                 * (float) dblCfg("bit-size-multiplier", 1.0, .1);
     }
 

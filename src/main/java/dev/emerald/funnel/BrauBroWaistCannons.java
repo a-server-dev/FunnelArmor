@@ -59,6 +59,7 @@ import java.util.UUID;
 final class BrauBroWaistCannons implements Listener {
     private static final int CABLE_SEGMENTS = 1;
     private static final float CABLE_THICKNESS = .034f;
+    private static final float DEFAULT_MODEL_SCALE = .74f;
 
     private final JavaPlugin plugin;
     private final NamespacedKey controllerKey;
@@ -156,8 +157,7 @@ final class BrauBroWaistCannons implements Listener {
 
     private ItemDisplay spawnPod(Player player, BrauBroWaistLayout.Mount mount) {
         return player.getWorld().spawn(player.getLocation(), ItemDisplay.class, d -> {
-            d.setItemStack(twinVisual); // All four use the SAME reference-shaped twin-muzzle pod.
-            // Leave the existing v0.18.0 geometry and fixed display transform.
+            d.setItemStack(twinVisual);
             d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
             d.setBillboard(Display.Billboard.FIXED);
             d.setPersistent(false);
@@ -166,8 +166,8 @@ final class BrauBroWaistCannons implements Listener {
             d.setSilent(true);
             d.setTeleportDuration(0);
             d.setInterpolationDuration(0);
-            float scale = (float) plugin.getConfig().getDouble("brau-bro.model-scale", .74);
-            if (!Float.isFinite(scale) || scale < .1f || scale > 1.5f) scale = .74f;
+            float scale = (float) plugin.getConfig().getDouble("brau-bro.model-scale", DEFAULT_MODEL_SCALE);
+            if (!Float.isFinite(scale) || scale < .1f || scale > 1.5f) scale = DEFAULT_MODEL_SCALE;
             d.setTransformation(new Transformation(new Vector3f(), new AxisAngle4f(),
                     new Vector3f(scale, scale, scale), new AxisAngle4f()));
             d.getPersistentDataContainer().set(displayMarker, PersistentDataType.BYTE, (byte) 1);
@@ -334,15 +334,16 @@ final class BrauBroWaistCannons implements Listener {
             Location turret = state.positions[pod];
             if (turret == null || !turret.getWorld().equals(world)) continue;
 
-            // BBModel +Z is the white cone direction. ItemDisplay's built-in
+            // BBModel +Z is the muzzle direction. ItemDisplay's built-in
             // 180-degree correction cancels the resource-pack FIXED 180-degree
             // pose, so use the displayed entity yaw directly (no -180).
             var facing = BrauBroWaistLayout.podForward(turret.getYaw());
             Vector forward = new Vector(facing.x(), 0, facing.z());
             Vector right = horizontalRight(forward);
+            double modelScale = state.pods.get(pod).getTransformation().getScale().x / DEFAULT_MODEL_SCALE;
             Location muzzle = turret.clone()
-                .add(forward.clone().multiply(.61))
-                .add(right.multiply(emitter.lateral()));
+                .add(forward.multiply(.61 * modelScale))
+                .add(right.multiply(emitter.lateral() * modelScale));
             muzzle.setYaw(0);
             muzzle.setPitch(0);
 
@@ -469,14 +470,13 @@ final class BrauBroWaistCannons implements Listener {
             var mount = BrauBroWaistLayout.MOUNTS.get(i);
             Location harness = worldOffset(player.getLocation(), forward, right,
                 BrauBroWaistLayout.cableBase(mount), sneakShift);
-            // Keep the cable on the TOP curved socket, behind the forward
-            // white cones. The model and its beam now share one orientation.
-            // Do not subtract 180 from the pod yaw: fixed model and built-in
-            // ItemDisplay rotations already cancel.
+            // The cable attaches to the top socket behind the muzzles.
+            // Fixed model and built-in ItemDisplay rotations cancel.
             var facing = BrauBroWaistLayout.podForward(podLocations[i].getYaw());
             Vector podForward = new Vector(facing.x(), 0, facing.z());
+            double modelScale = state.pods.get(i).getTransformation().getScale().x / DEFAULT_MODEL_SCALE;
             Location coupling = podLocations[i].clone()
-                .add(0, .27, 0).subtract(podForward.multiply(.04));
+                .add(0, .27 * modelScale, 0).subtract(podForward.multiply(.04 * modelScale));
             segment(state.cables.get(i), harness, coupling);
         }
     }
