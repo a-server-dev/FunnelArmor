@@ -124,6 +124,28 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
     private GundamMotionWeapons motionWeapons;
     private final Map<UUID, String> lastObservedPackStatus = new ConcurrentHashMap<>();
 
+    /** Copy bundled comments explicitly: copyDefaults only copies values. */
+    private void mergeJapaneseConfigComments() {
+        var config=getConfig();
+        org.bukkit.configuration.file.YamlConfiguration defaults=new org.bukkit.configuration.file.YamlConfiguration();
+        defaults.options().parseComments(true);
+        try(var stream=getResource("config.yml")){
+            if(stream==null)return;
+            defaults.load(new java.io.InputStreamReader(stream,java.nio.charset.StandardCharsets.UTF_8));
+        }catch(java.io.IOException|org.bukkit.configuration.InvalidConfigurationException ex){
+            getLogger().log(java.util.logging.Level.WARNING,"Cannot load Japanese configuration comments",ex);
+            return;
+        }
+        config.options().parseComments(true);
+        config.options().copyDefaults(true);
+        config.options().setHeader(defaults.options().getHeader());
+        for(String key:defaults.getKeys(true)){
+            if(!defaults.getComments(key).isEmpty())config.setComments(key,defaults.getComments(key));
+            if(!defaults.getInlineComments(key).isEmpty())config.setInlineComments(key,defaults.getInlineComments(key));
+        }
+        saveConfig();
+    }
+
     @Override public void onEnable() {
         saveDefaultConfig();
         // One-time migration of the previous Hammer default; preserve subsequent edits.
@@ -134,8 +156,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
             saveConfig();
         }
         DamageSettings.upgradeOnce(this);
-        getConfig().options().copyDefaults(true);
-        saveConfig();
+        mergeJapaneseConfigComments();
         itemKey = new NamespacedKey(this, "funnel_weapon");
         displayKey = new NamespacedKey(this, "funnel_drone_display");
         variantKey = new NamespacedKey(this, "funnel_variant");

@@ -13,7 +13,7 @@ beam:
   range: 32.0
   # クールタイム（tick）
   cooldown-ticks: 12
-  # particleの描画間隔（ブロック）
+  # パーティクルの描画間隔（ブロック）
   particle-step: 0.45
 # リソースパック配信
 pack:
@@ -70,7 +70,7 @@ drones:
 
 # ユニコーン：シールド・ファンネル
 shield:
-  # facing-yawの位置補正（ブロック）
+  # 防御モデルの向き補正（度）
   facing-yaw-offset: 0
   # 展開の時間（tick）
   deploy-ticks: 12
