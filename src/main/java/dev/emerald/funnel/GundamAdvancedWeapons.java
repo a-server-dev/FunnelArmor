@@ -19,6 +19,8 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.RayTraceResult;
@@ -46,6 +48,7 @@ final class GundamAdvancedWeapons implements Listener {
     private final Map<String,ItemStack> models=new HashMap<>();
     private final Set<UUID> applyingDamage=new HashSet<>();
     private BukkitTask task;
+    private static final int HIMAT_SPEED_TICKS = 4;
     private static final int MISSILE_PORTS = 4;
     private static final int MISSILES_PER_VOLLEY = 8;
     private final Map<UUID, Long> missileCooldowns = new HashMap<>();
@@ -108,7 +111,7 @@ final class GundamAdvancedWeapons implements Listener {
         m.lore(switch(type){
             case "epyon"->epyonLore();
             case "heavyarms"->heavyarmsLore();
-            default->List.of(Component.text("§7左クリック: 収納 ↔ ハイマット"),Component.text("§bしゃがみ＋左クリック: フルバーストへ / ハイマットへ戻す"),Component.text("§e右クリック: ライフル / フルバースト時5門同時射撃"),Component.text("§bフルバーストでしゃがみ右クリック: マルチロックオン"));
+            default->List.of(Component.text("§7左クリック: 収納 ↔ ハイマット"),Component.text("§bハイマット中: 移動速度上昇I"),Component.text("§bしゃがみ＋左クリック: フルバーストへ / ハイマットへ戻す"),Component.text("§e右クリック: ライフル / フルバースト時5門同時射撃"),Component.text("§bフルバーストでしゃがみ右クリック: マルチロックオン"));
         });
         m.getPersistentDataContainer().set(kindKey,PersistentDataType.STRING,type);
         m.getPersistentDataContainer().set(serialKey,PersistentDataType.STRING,UUID.randomUUID().toString());
@@ -445,6 +448,7 @@ final class GundamAdvancedWeapons implements Listener {
             if(k.equals("epyon"))migrateEpyon(p);
             State s=ensure(p,k);
             if(k.equals("freedom")){
+                if (s.freedomMode == FreedomMode.HIMAT) refreshHimatSpeed(p);
                 s.progress=approach(s.progress,s.freedomMode.wingsOpen()?1:0,.07);
                 s.cannonProgress=approach(s.cannonProgress,
                     s.freedomMode.fullBurst()&&s.progress>=.98?1:0,.085);
@@ -452,6 +456,17 @@ final class GundamAdvancedWeapons implements Listener {
             switch(k){case "epyon"->rod(p,s,now);case "heavyarms"->{ gatling(p,s,now); tickMissiles(p,s,now); }case "freedom"->freedom(p,s);}
         }
     }
+    private void refreshHimatSpeed(Player player) {
+        PotionEffect speed = player.getPotionEffect(PotionEffectType.SPEED);
+        // Short ambient pulses expire on their own when HiMAT ends. Do not
+        // remove or replace a longer buff from potions, beacons or plugins.
+        if (speed != null && (speed.getAmplifier() != 0 || !speed.isAmbient()
+                || speed.hasParticles() || !speed.hasIcon()
+                || speed.isInfinite() || speed.getDuration() > 1)) return;
+        player.addPotionEffect(new PotionEffect(
+                PotionEffectType.SPEED, HIMAT_SPEED_TICKS, 0, true, false, true));
+    }
+
     private void rod(Player p,State s,long now){
         Vector f=front(p),r=right(f);
         // The shield is now a real offhand item. No duplicate shield display.
