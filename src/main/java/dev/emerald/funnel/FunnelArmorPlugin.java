@@ -3,6 +3,7 @@ package dev.emerald.funnel;
 import com.sun.net.httpserver.HttpServer;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.Color;
 import org.bukkit.FluidCollisionMode;
 import org.bukkit.Location;
@@ -137,13 +138,29 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
             return;
         }
         config.options().parseComments(true);
-        config.options().copyDefaults(true);
         config.options().setHeader(defaults.options().getHeader());
-        for(String key:defaults.getKeys(true)){
-            if(!defaults.getComments(key).isEmpty())config.setComments(key,defaults.getComments(key));
-            if(!defaults.getInlineComments(key).isEmpty())config.setInlineComments(key,defaults.getInlineComments(key));
-        }
+        mergeConfigEntries(config, defaults);
         saveConfig();
+    }
+
+    static void mergeConfigEntries(ConfigurationSection current,
+                                   ConfigurationSection defaults) {
+        for (var entry : defaults.getValues(false).entrySet()) {
+            String key = entry.getKey();
+            Object existing = current.get(key, null);
+            if (entry.getValue() instanceof ConfigurationSection section) {
+                if (existing == null) existing = current.createSection(key);
+                if (existing instanceof ConfigurationSection target) {
+                    mergeConfigEntries(target, section);
+                }
+            } else if (existing == null) {
+                current.set(key, entry.getValue());
+            }
+            var comments = defaults.getComments(key);
+            if (!comments.isEmpty()) current.setComments(key, comments);
+            var inlineComments = defaults.getInlineComments(key);
+            if (!inlineComments.isEmpty()) current.setInlineComments(key, inlineComments);
+        }
     }
 
     @Override public void onEnable() {

@@ -18,16 +18,13 @@ class ConfigCommentsTest {
         current.options().parseComments(true);
         current.loadFromString("beam:\n  damage: 2.75\n");
         current.setDefaults(template);
-        current.options().copyDefaults(true);
-        current.options().setHeader(template.options().getHeader());
-        for(String key:template.getKeys(true)){
-            if(!template.getComments(key).isEmpty())current.setComments(key,template.getComments(key));
-            if(!template.getInlineComments(key).isEmpty())current.setInlineComments(key,template.getInlineComments(key));
-        }
+        FunnelArmorPlugin.mergeConfigEntries(current, template);
         String output=current.saveToString();
         assertTrue(output.contains("ダメージ"));
         assertTrue(output.contains("ハイパーハンマー"));
-        assertEquals(2.75,current.getDouble("beam.damage"));
-        assertEquals(20,current.getInt("motion-weapons.hammer.cooldown-ticks"));
+        var reloaded = new YamlConfiguration();
+        reloaded.loadFromString(output);
+        assertEquals(2.75, reloaded.getDouble("beam.damage"));
+        assertEquals(20, reloaded.getInt("motion-weapons.hammer.cooldown-ticks"));
     }
 }
