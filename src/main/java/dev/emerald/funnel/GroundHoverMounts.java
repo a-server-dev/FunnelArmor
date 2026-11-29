@@ -1,0 +1,294 @@
+package dev.emerald.funnel;
+
+import io.papermc.paper.entity.TeleportFlag;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import org.bukkit.Bukkit;
+import org.bukkit.FluidCollisionMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
+import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Interaction;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.util.Transformation;
+import org.bukkit.util.Vector;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+/** Ground-limited mounts with separate seat and hover rendering. */
+final class GroundHoverMounts {
+    enum Kind {
+        WAVERIDER("waverider_hull", .20, 1.25f, 2.0, 15, false),
+        DENDROBIUM("dendrobium_hull", .13, 1.65f, 3.0, 4, false),
+        BASE_JABBER("basejabber_hull", .20, 1.38f, 2.4, 9, true);
+
+        final String model;
+        final double speed, approach, turn;
+        final float scale;
+        final boolean rearSeat;
+
+        Kind(String model, double speed, float scale, double approach, double turn, boolean rearSeat) {
+            this.model = model;
+            this.speed = speed;
+            this.scale = scale;
+            this.approach = approach;
+            this.turn = turn;
+            this.rearSeat = rearSeat;
+        }
+    }
+
+    private static final int DESCENT_TICKS = 20;
+    private static final double REAR_OFFSET = 1.05;
+    private final NamespacedKey marker;
+    private final Map<UUID, Ride> rides = new HashMap<>();
+
+    private static final class Ride {
+        final ArmorStand seat;
+        final ItemDisplay hull;
+        final Kind kind;
+        final ArmorStand rear;
+        final Interaction rearBoarding;
+        final long summoned;
+        float yaw;
+        boolean ridden;
+
+        Ride(ArmorStand seat, ItemDisplay hull, Kind kind, ArmorStand rear, Interaction rearBoarding,
+                long summoned, float yaw) {
+            this.seat = seat;
+            this.hull = hull;
+            this.kind = kind;
+            this.rear = rear;
+            this.rearBoarding = rearBoarding;
+            this.summoned = summoned;
+            this.yaw = yaw;
+        }
+    }
+
+    GroundHoverMounts(JavaPlugin plugin) {
+        marker = new NamespacedKey(plugin, "wave_rider");
+        for (var world : Bukkit.getWorlds()) {
+            for (var entity : world.getEntitiesByClasses(ItemDisplay.class, ArmorStand.class, Interaction.class)) {
+                if (entity.getPersistentDataContainer().has(marker, PersistentDataType.BYTE))
+                    entity.remove();
+            }
+        }
+    }
+
+    void toggle(Player player, Kind kind) {
+        UUID owner = player.getUniqueId();
+        if (rides.containsKey(owner)) {
+            clear(owner);
+            return;
+        }
+        if (player.isInsideVehicle() || !player.isOnGround()) return;
+        Location origin = player.getLocation();
+        Location ahead = origin.clone().add(forward(origin.getYaw()).multiply(kind.approach));
+        Location ground = surface(ahead, 1.2, 2.3);
+        if (ground == null || !clearance(ground)
+                || origin.getWorld().rayTraceBlocks(origin.clone().add(0, .8, 0),
+                        forward(origin.getYaw()), kind.approach, FluidCollisionMode.ALWAYS, true) != null) return;
+
+        Location rearGround = kind.rearSeat ? rearPosition(ground, origin.getYaw()) : null;
+        if (kind.rearSeat && rearGround == null) return;
+        ArmorStand seat = spawnSeat(ground);
+        ArmorStand rear = null;
+        Interaction rearBoarding = null;
+        ItemDisplay hull = null;
+        try {
+            if (rearGround != null) {
+                rear = spawnSeat(rearGround);
+                rearBoarding = ground.getWorld().spawn(rearGround, Interaction.class, d -> {
+                    d.setInteractionWidth(.9f);
+                    d.setInteractionHeight(.72f);
+                    d.setPersistent(false);
+                    d.getPersistentDataContainer().set(marker, PersistentDataType.BYTE, (byte) 1);
+                });
+            }
+            ItemStack item = new ItemStack(Material.PAPER);
+            var meta = item.getItemMeta();
+            meta.setItemModel(new NamespacedKey("funnel", kind.model));
+            item.setItemMeta(meta);
+            hull = ground.getWorld().spawn(ground.clone().add(0, 4, 0), ItemDisplay.class, display -> {
+                display.setItemStack(item);
+                display.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
+                display.setTeleportDuration(1);
+                display.setInterpolationDuration(1);
+                display.setPersistent(false);
+                display.getPersistentDataContainer().set(marker, PersistentDataType.BYTE, (byte) 1);
+            });
+            rides.put(owner, new Ride(seat, hull, kind, rear, rearBoarding, Bukkit.getCurrentTick(), origin.getYaw()));
+            ground.getWorld().playSound(ground, Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, .55f, .7f);
+        } catch (RuntimeException error) {
+            seat.remove();
+            if (rear != null) rear.remove();
+            if (rearBoarding != null) rearBoarding.remove();
+            if (hull != null) hull.remove();
+            throw error;
+        }
+    }
+
+    private ArmorStand spawnSeat(Location location) {
+        return location.getWorld().spawn(location, ArmorStand.class, stand -> {
+            stand.setVisible(false);
+            stand.setSmall(true);
+            stand.setGravity(false);
+            stand.setInvulnerable(true);
+            stand.setPersistent(false);
+            stand.getPersistentDataContainer().set(marker, PersistentDataType.BYTE, (byte) 1);
+        });
+    }
+
+    boolean boardRear(Player player, Entity clicked) {
+        for (Ride ride : rides.values()) {
+            if (!clicked.equals(ride.rearBoarding) && !clicked.equals(ride.rear)) continue;
+            if (ride.ridden && player.getVehicle() == null && ride.rear.getPassengers().isEmpty()
+                    && ride.rear.getWorld() == player.getWorld()
+                    && player.getLocation().distanceSquared(ride.rear.getLocation()) <= 12.25
+                    && clearance(ride.rear.getLocation())) ride.rear.addPassenger(player);
+            return true;
+        }
+        return false;
+    }
+
+    Location cannonMuzzle(Player player) {
+        Ride ride = rides.get(player.getUniqueId());
+        Location center = ride.hull.getLocation();
+        Vector ahead = forward(ride.yaw);
+        Vector side = new Vector(ahead.getZ(), 0, -ahead.getX());
+        return center.add(ahead.multiply(21.0 / 16 * ride.kind.scale))
+                .add(side.multiply(-20.5 / 16 * ride.kind.scale))
+                .add(0, .45 / 16 * ride.kind.scale, 0);
+    }
+
+    boolean driving(Player player) {
+        Ride ride = rides.get(player.getUniqueId());
+        return ride != null && ride.ridden && ride.seat.equals(player.getVehicle());
+    }
+
+    void board(Player player) {
+        Ride ride = rides.get(player.getUniqueId());
+        if (ride == null || ride.ridden || player.isInsideVehicle() || !ride.seat.isValid()
+                || Bukkit.getCurrentTick() - ride.summoned < DESCENT_TICKS
+                || player.getWorld() != ride.seat.getWorld()
+                || player.getLocation().distanceSquared(ride.seat.getLocation()) > 12.25
+                || !player.hasLineOfSight(ride.seat) || !clearance(ride.seat.getLocation())) return;
+        ride.ridden = ride.seat.addPassenger(player);
+    }
+
+    @SuppressWarnings("removal")
+    void tick(Player player) {
+        UUID owner = player.getUniqueId();
+        Ride ride = rides.get(owner);
+        if (ride == null) return;
+        long age = Bukkit.getCurrentTick() - ride.summoned;
+        if (!ride.seat.isValid() || !ride.hull.isValid()
+                || (ride.rear != null && (!ride.rear.isValid() || !ride.rearBoarding.isValid()))
+                || player.getWorld() != ride.seat.getWorld()
+                || (ride.ridden && !ride.seat.equals(player.getVehicle()))
+                || (!ride.ridden && (age > 300 || player.getLocation().distanceSquared(ride.seat.getLocation()) > 64))) {
+            clear(owner);
+            return;
+        }
+        Location center = ride.seat.getLocation();
+        double bank = 0;
+        if (ride.ridden) {
+            var input = player.getCurrentInput();
+            if (input.isSneak()) {
+                clear(owner);
+                return;
+            }
+            double yawChange = Math.clamp(Math.IEEEremainder(player.getLocation().getYaw() - ride.yaw, 360),
+                    -ride.kind.turn, ride.kind.turn);
+            float heading = ride.yaw + (float) yawChange;
+            Vector ahead = forward(heading);
+            double thrust = (input.isForward() ? 1 : 0) - (input.isBackward() ? 1 : 0);
+            double strafe = (input.isRight() ? 1 : 0) - (input.isLeft() ? 1 : 0);
+            Vector velocity = ahead.clone().multiply(thrust)
+                    .add(new Vector(ahead.getZ(), 0, -ahead.getX()).multiply(strafe));
+            boolean moving = velocity.lengthSquared() > 0;
+            Location next = center;
+            if (moving) {
+                Location aim = center.clone().add(velocity.normalize().multiply(ride.kind.speed));
+                Location surface = surface(aim, .61, 1.17);
+                if (surface != null && clearance(surface)) next = surface;
+            }
+            Location rearNext = ride.rear == null ? null : rearPosition(next, heading);
+            if (ride.rear == null || rearNext != null) {
+                if (next == center || ride.seat.teleport(next, TeleportFlag.EntityState.RETAIN_PASSENGERS)) {
+                    if (rearNext != null && ride.rear.teleport(rearNext, TeleportFlag.EntityState.RETAIN_PASSENGERS))
+                        ride.rearBoarding.teleport(rearNext);
+                    if (next != center && age % 4 == 0) {
+                        next.getWorld().spawnParticle(Particle.CLOUD,
+                                next.clone().subtract(ahead.clone().multiply(.95)).add(0, .28, 0), 2, .16, .06, .16, .01);
+                    }
+                    center = next;
+                    bank = yawChange * -.012;
+                    ride.yaw = heading;
+                }
+            }
+        }
+        double descent = 1 - Math.clamp(age / (double) DESCENT_TICKS, 0, 1);
+        Location visible = center.clone().add(0, .24 + descent * descent * 3.8 + Math.sin(age * .22) * .045, 0);
+        visible.setYaw(ride.yaw);
+        visible.setPitch(0);
+        ride.hull.teleport(visible);
+        ride.hull.setTransformation(new Transformation(new Vector3f(),
+                new Quaternionf().rotateZ((float) bank), new Vector3f(ride.kind.scale), new Quaternionf()));
+    }
+
+    private static Location rearPosition(Location center, float heading) {
+        Location rear = surface(center.clone().subtract(forward(heading).multiply(REAR_OFFSET)), .61, 1.17);
+        return rear != null && clearance(rear) ? rear : null;
+    }
+
+    private static Vector forward(float yaw) {
+        double radians = Math.toRadians(yaw);
+        return new Vector(-Math.sin(radians), 0, Math.cos(radians));
+    }
+
+    private static Location surface(Location aim, double above, double reach) {
+        var world = aim.getWorld();
+        if (!world.isChunkLoaded(aim.getBlockX() >> 4, aim.getBlockZ() >> 4)) return null;
+        var hit = world.rayTraceBlocks(aim.clone().add(0, above, 0), new Vector(0, -1, 0),
+                reach, FluidCollisionMode.ALWAYS, true);
+        if (hit == null || hit.getHitBlock() == null || hit.getHitBlock().isLiquid()) return null;
+        return aim.clone().set(aim.getX(), hit.getHitPosition().getY() + .012, aim.getZ());
+    }
+
+    private static boolean clearance(Location base) {
+        for (double x : new double[]{-.27, .27}) for (double z : new double[]{-.27, .27}) {
+            for (double y : new double[]{.07, .8, 1.65, 2.22}) {
+                Location corner = base.clone().add(x, y, z);
+                if (!base.getWorld().isChunkLoaded(corner.getBlockX() >> 4, corner.getBlockZ() >> 4)
+                        || !corner.getBlock().isPassable() || corner.getBlock().isLiquid()) return false;
+            }
+        }
+        return true;
+    }
+
+    void clear(UUID owner) {
+        Ride ride = rides.remove(owner);
+        if (ride == null) return;
+        ride.seat.eject();
+        ride.seat.remove();
+        ride.hull.remove();
+        if (ride.rear != null) {
+            ride.rear.eject();
+            ride.rear.remove();
+            ride.rearBoarding.remove();
+        }
+    }
+
+    void stop() {
+        for (UUID owner : java.util.List.copyOf(rides.keySet())) clear(owner);
+    }
+}

@@ -16,7 +16,7 @@ final class FunnelCommandAccess {
         return authorizedPlayer(name, op) || permission;
     }
 
-    static final java.util.Set<String> WEAPONS=java.util.Set.of("aerial","brau","buster","gn","gn2","gnv","saber","hawk","atomic","mace","satellite","epyon","heavyarms","freedom","hammer","destiny","akatsuki","waverider","crossbone","sniper","godfinger");
+    static final java.util.Set<String> WEAPONS=java.util.Set.of("aerial","brau","buster","gn","gn2","gnv","saber","hawk","atomic","mace","satellite","epyon","heavyarms","freedom","hammer","destiny","akatsuki","waverider","dendrobium","basejabber","crossbone","sniper","godfinger");
     record Access(boolean admin,boolean pack,boolean status,boolean use) {
         boolean permits(String[] args) {
             if(admin)return true;

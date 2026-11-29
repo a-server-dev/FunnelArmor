@@ -362,7 +362,7 @@ class ResourcePackTest {
                     zip.closeEntry();
                 }
             }
-            assertEquals(69, checked, "Includes the fin barrier and the Heavyarms missile models");
+            assertEquals(73, checked, "Includes the fin barrier and the Heavyarms missile models");
             assertEquals(2, aerialAliases, "Generic Aerial controller and legacy bit aliases");
             assertEquals(27, aerialExports, "14 legacy models + 11 live bit-first pieces + idle and blocking v2 shields");
         }

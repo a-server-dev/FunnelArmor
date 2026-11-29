@@ -1736,7 +1736,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
             case "atomic", "mace", "satellite" -> heavyWeapons.giftItem(type);
             case "epyon", "heavyarms", "freedom" -> advancedWeapons.giftItem(type);
             case "hammer", "destiny" -> motionWeapons.giftItem(type);
-            case "akatsuki", "waverider", "crossbone", "sniper", "godfinger" -> fieldEquipment.giftItem(type);
+            case "akatsuki", "waverider", "dendrobium", "basejabber", "crossbone", "sniper", "godfinger" -> fieldEquipment.giftItem(type);
             default -> throw new IllegalArgumentException("Unknown equipment type: " + type);
         };
     }
