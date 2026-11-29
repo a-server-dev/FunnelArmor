@@ -28,6 +28,7 @@ import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -58,6 +59,7 @@ import java.util.UUID;
  */
 final class BrauBroWaistCannons implements Listener {
     private static final int CABLE_SEGMENTS = 6;
+    private static final int SEQUENTIAL_SHOT_INTERVAL = 7;
     private static final float CABLE_THICKNESS = .052f;
 
     private final JavaPlugin plugin;
@@ -76,6 +78,17 @@ final class BrauBroWaistCannons implements Listener {
         boolean moving;
         long nextToggleTick;
         long nextFireTick;
+        SequentialFire sequentialFire;
+    }
+
+    private static final class SequentialFire {
+        final Map<UUID, Double> damageSpent = new HashMap<>();
+        int nextPod;
+        long nextShotTick;
+
+        SequentialFire(long firstShotTick) {
+            nextShotTick = firstShotTick;
+        }
     }
 
     BrauBroWaistCannons(JavaPlugin plugin) {
@@ -104,7 +117,7 @@ final class BrauBroWaistCannons implements Listener {
             Component.text("§7メインハンド保持中: 腰に砲塔4基を接続"),
             Component.text("§7左クリック / しゃがみ右クリック: 有線射出・収納"),
             Component.text("§b通常右クリック: 4基8砲口からメガ粒子砲を斉射"),
-            Component.text("§7双砲口有線メガ粒子砲ポッド×4（計8門）"),
+            Component.text("§d展開中に持ち替えキー: 照準を追う順番射撃"),
             Component.text("§8射出中はプレイヤーを追従")
         ));
         meta.setUnbreakable(true);
@@ -230,6 +243,7 @@ final class BrauBroWaistCannons implements Listener {
         if (tick < state.nextToggleTick) return;
         state.nextToggleTick = tick + 6L;
         state.extended = !state.extended;
+        if (!state.extended) state.sequentialFire = null;
         // Do not freeze launch destinations. The tick loop continuously
         // re-evaluates the 4 formation targets from the player's live pose.
         player.getWorld().playSound(player.getLocation(),
@@ -263,6 +277,23 @@ final class BrauBroWaistCannons implements Listener {
         event.setCancelled(true);
         if (left || player.isSneaking()) toggle(player);
         else fire(player);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onSwap(PlayerSwapHandItemsEvent event) {
+        Player player = event.getPlayer();
+        State state = active.get(player.getUniqueId());
+        if (!enabled() || !isHeld(player) || player.isDead()
+                || state == null || !state.extended) return;
+
+        event.setCancelled(true);
+        long tick = Bukkit.getCurrentTick();
+        if (tick < fireUntil.getOrDefault(player.getUniqueId(), 0L)) return;
+        int sequenceTicks = 1 + (BrauBroWaistLayout.MOUNTS.size() - 1) * SEQUENTIAL_SHOT_INTERVAL;
+        int recoveryTicks = sequenceTicks + fireCooldown();
+        fireUntil.put(player.getUniqueId(), tick + recoveryTicks);
+        state.sequentialFire = new SequentialFire(tick + 1);
+        WeaponCooldowns.show(player, "brau", recoveryTicks);
     }
 
     private int fireCooldown() {
@@ -299,6 +330,10 @@ final class BrauBroWaistCannons implements Listener {
         fireUntil.put(player.getUniqueId(),state.nextFireTick);
         WeaponCooldowns.show(player,"brau",fireCooldown());
 
+        fireBeams(player, state, null);
+    }
+
+    private void fireBeams(Player player, State state, SequentialFire sequence) {
         World world = player.getWorld();
         double range = fireRange();
         Location eye = player.getEyeLocation();
@@ -327,7 +362,16 @@ final class BrauBroWaistCannons implements Listener {
         // discard 7 out of 8 .damage() calls if rays hit the same mob.
         Map<UUID, Integer> hitCounts = new HashMap<>();
         Map<UUID, LivingEntity> victims = new HashMap<>();
+        if (sequence != null) {
+            Location turret = state.positions[sequence.nextPod];
+            Vector direction = aimed.clone().subtract(turret.toVector()).setY(0);
+            if (direction.lengthSquared() > .01) {
+                turret.setDirection(direction);
+                state.pods.get(sequence.nextPod).teleport(turret);
+            }
+        }
         for (var emitter : BrauBroFirePattern.BARRELS) {
+            if (sequence != null && emitter.podIndex() != sequence.nextPod) continue;
             int pod = emitter.podIndex();
             Location turret = state.positions[pod];
             if (turret == null || !turret.getWorld().equals(world)) continue;
@@ -382,6 +426,11 @@ final class BrauBroWaistCannons implements Listener {
             if (!target.isValid() || target.isDead()) continue;
             double damage = BrauBroFirePattern.burstDamage(perBeam, maxBurstDamage,
                 hitCounts.getOrDefault(victim.getKey(), 0));
+            if (sequence != null) {
+                double spent = sequence.damageSpent.getOrDefault(victim.getKey(), 0.0);
+                damage = Math.min(damage, Math.max(0, maxBurstDamage - spent));
+                if (damage > 0) sequence.damageSpent.put(victim.getKey(), spent + damage);
+            }
             if (damage > 0) target.damage(damage, player);
         }
         world.playSound(player.getLocation(),
@@ -514,6 +563,12 @@ final class BrauBroWaistCannons implements Listener {
             double sneakShift = player.isSneaking() ? -.22 : 0;
             Location[] positions = new Location[4];
             boolean stillMoving = false;
+            SequentialFire sequence = state.sequentialFire;
+            Location trackingAim = null;
+            if (sequence != null) {
+                trackingAim = player.getEyeLocation();
+                trackingAim.add(trackingAim.getDirection().multiply(fireRange()));
+            }
 
             for (int i=0; i<4; i++) {
                 var mount = BrauBroWaistLayout.MOUNTS.get(i);
@@ -563,10 +618,20 @@ final class BrauBroWaistCannons implements Listener {
                 // Keep each turret oriented with the owner's live heading.
                 state.positions[i].setYaw(target.getYaw());
                 state.positions[i].setPitch(0);
+                if (trackingAim != null && i == sequence.nextPod) {
+                    Vector direction = trackingAim.toVector().subtract(state.positions[i].toVector()).setY(0);
+                    if (direction.lengthSquared() > .01) state.positions[i].setDirection(direction);
+                }
                 state.pods.get(i).teleport(state.positions[i]);
                 positions[i] = state.positions[i];
             }
 
+            if (sequence != null && tick >= sequence.nextShotTick) {
+                fireBeams(player, state, sequence);
+                sequence.nextPod++;
+                sequence.nextShotTick = tick + SEQUENTIAL_SHOT_INTERVAL;
+                if (sequence.nextPod >= state.pods.size()) state.sequentialFire = null;
+            }
             state.moving = stillMoving;
             updateWires(player, state, positions, forward, right, sneakShift);
         }
@@ -595,8 +660,8 @@ final class BrauBroWaistCannons implements Listener {
                 + (isHeld(p) ? "あり" : "なし")
                 + " §7/ 状態: §f" + mode
                 + " §7/ 砲塔: §f" + (state == null ? 0 : state.pods.size()) + "/4"
-                + " §7/ ワイヤー: §f" + (state == null ? 0 : state.cables.size()) + "本"
-                + " §7/ 射撃: §a通常右クリック（8砲口）");
+                + " §7/ ワイヤー: §f" + (state == null ? 0 : state.cables.size() / CABLE_SEGMENTS) + "本"
+                + " §7/ 射撃: §a通常右クリックで斉射 / 展開中に持ち替えで順番射撃");
             return true;
         }
         sender.sendMessage("§b/funnel brau status §7| 配布: /funnel give all [player]");
