@@ -51,10 +51,10 @@ final class GundamFieldEquipment implements Listener {
         AKATSUKI("akatsuki", "§6アカツキ ヤタノカガミ", "§eF: 正面のビームを照準方向へ反射"),
         WAVERIDER("waverider", "§bZガンダム ウェイブライダー", "§eF: 呼び出し / 格納",
                 "§b右クリック: 搭乗 / 搭乗中はビーム・ライフル", "§d搭乗中の左クリック: バルカン砲", "§c搭乗中のしゃがみ右クリック: 突撃・自爆",
-                "§7自爆後はHP1 / 吐き気10秒 / 再搭乗不可60秒", "§7WASDで地上移動 / Fで降車・格納"),
+                "§7自爆後はHP1 / 吐き気10秒 / 再搭乗不可60秒", "§7展開60秒 / 収納後10秒で再展開", "§7WASDで地上移動 / Fで降車・格納"),
         DENDROBIUM("dendrobium", "§fガンダム試作3号機 デンドロビウム", "§eF: オーキス呼び出し / 格納",
                 "§b降下完了後に右クリック: 搭乗", "§d搭乗中の右クリック: メガ・ビーム砲 / 左クリック: ミサイル斉射",
-                "§7WASDで低速地上移動 / しゃがみで降車"),
+                "§7WASDで低速地上移動 / しゃがみで降車", "§7展開60秒 / 収納後10秒で再展開"),
         BASE_JABBER("basejabber", "§aベースジャバー", "§eF: 呼び出し / 格納",
                 "§b右クリック: 操縦席へ搭乗 / 後部を右クリック: 同乗",
                 "§7操縦者はWASDで地上移動 / 後席は手持ち装備を使用"),
@@ -120,6 +120,7 @@ final class GundamFieldEquipment implements Listener {
 
     void start() {
         Bukkit.getPluginManager().registerEvents(this, plugin);
+        for (Player player : Bukkit.getOnlinePlayers()) prepareControllers(player);
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 1, 1);
     }
 
@@ -138,16 +139,38 @@ final class GundamFieldEquipment implements Listener {
         var meta = item.getItemMeta();
         meta.setItemModel(new NamespacedKey("funnel", kind.id + "_controller"));
         meta.displayName(Component.text(kind.name));
-        meta.lore(java.util.Arrays.stream(kind.controls).map(Component::text).toList());
+        if (kind.mount() == null) meta.lore(java.util.Arrays.stream(kind.controls).map(Component::text).toList());
+        else setMountMeta(meta, kind);
         meta.getPersistentDataContainer().set(itemKey, PersistentDataType.STRING, kind.id);
         item.setItemMeta(meta);
         return item;
     }
 
+    private static void setMountMeta(org.bukkit.inventory.meta.ItemMeta meta, Kind kind) {
+        var cooldown = meta.getUseCooldown();
+        cooldown.setCooldownGroup(GroundHoverMounts.cooldownGroup(kind.mount()));
+        cooldown.setCooldownSeconds(10);
+        meta.setUseCooldown(cooldown);
+        var lore = new java.util.ArrayList<Component>();
+        for (String line : kind.controls) lore.add(Component.text(line));
+        lore.add(Component.text("§7機体から10ブロック離れると自動収納"));
+        meta.lore(lore);
+    }
+
+    private Kind controllerKind(ItemStack item) {
+        if (item == null || item.getType() != Material.FEATHER || !item.hasItemMeta()) return null;
+        var meta = item.getItemMeta();
+        Kind kind = Kind.find(meta.getPersistentDataContainer().get(itemKey, PersistentDataType.STRING));
+        if (kind != null && kind.mount() != null
+                && !GroundHoverMounts.cooldownGroup(kind.mount()).equals(meta.getUseCooldown().getCooldownGroup())) {
+            setMountMeta(meta, kind);
+            item.setItemMeta(meta);
+        }
+        return kind;
+    }
+
     private Kind held(Player player) {
-        var item = player.getInventory().getItemInMainHand();
-        if (item.getType() != Material.FEATHER || !item.hasItemMeta()) return null;
-        return Kind.find(item.getItemMeta().getPersistentDataContainer().get(itemKey, PersistentDataType.STRING));
+        return controllerKind(player.getInventory().getItemInMainHand());
     }
 
     private boolean usable(Player player) {
@@ -157,7 +180,6 @@ final class GundamFieldEquipment implements Listener {
     private State state(Player player, Kind kind) {
         State state = states.get(player.getUniqueId());
         if (state != null && state.kind == kind && state.world.equals(player.getWorld().getUID())) return state;
-        clear(player);
         state = new State(kind, player);
         states.put(player.getUniqueId(), state);
         return state;
@@ -207,16 +229,16 @@ final class GundamFieldEquipment implements Listener {
         if (now - state.lastInput < 5) return;
         state.lastInput = now;
         switch (kind) {
-            case BASE_JABBER -> mounts.board(player);
+            case BASE_JABBER -> mounts.board(player, kind.mount());
             case WAVERIDER -> {
-                if (!mounts.driving(player)) mounts.board(player);
+                if (!mounts.driving(player, kind.mount())) mounts.board(player, kind.mount());
                 else if (player.getCurrentInput().isSneak() || player.isSneaking()) mounts.startRam(player);
                 else if (!mounts.ramming(player) && cooldown(player, kind, now, 19))
                     fireMountedShot(player, mounts.weaponPort(player, 4.19, 17.49, 28.69),
                             36, 4, Color.fromRGB(255, 117, 191), true);
             }
             case DENDROBIUM -> {
-                if (!mounts.driving(player)) mounts.board(player);
+                if (!mounts.driving(player, kind.mount())) mounts.board(player, kind.mount());
                 else if (cooldown(player, kind, now, 58))
                     fireDendrobium(player);
             }
@@ -257,7 +279,7 @@ final class GundamFieldEquipment implements Listener {
         Player player = event.getPlayer();
         Kind kind = held(player);
         if (event.getAnimationType() != PlayerAnimationType.ARM_SWING || !usable(player)
-                || (kind != Kind.WAVERIDER && kind != Kind.DENDROBIUM) || !mounts.driving(player)
+                || (kind != Kind.WAVERIDER && kind != Kind.DENDROBIUM) || !mounts.driving(player, kind.mount())
                 || mounts.ramming(player)) return;
         long now = Bukkit.getCurrentTick();
         if (secondaryCooldowns.getOrDefault(player.getUniqueId(), 0L) > now) return;
@@ -322,15 +344,18 @@ final class GundamFieldEquipment implements Listener {
             State state = entry.getValue();
             if (player == null || !usable(player) || held(player) != state.kind
                     || !player.getWorld().getUID().equals(state.world)) {
-                mounts.clear(entry.getKey());
                 it.remove();
             }
         }
         for (Player player : Bukkit.getOnlinePlayers()) {
+            if (!usable(player)) {
+                mounts.clear(player.getUniqueId());
+                continue;
+            }
+            mounts.tick(player);
             Kind kind = held(player);
-            if (!usable(player) || kind == null) continue;
+            if (kind == null) continue;
             State state = state(player, kind);
-            if (kind.mount() != null) mounts.tick(player);
             if (kind == Kind.SNIPER) updateAim(player, state);
             if (kind == Kind.GODFINGER) updateGrab(player, state, now);
             if (state.guardUntil > now && now % 4 == 0) {
@@ -487,10 +512,23 @@ final class GundamFieldEquipment implements Listener {
                 && mounts.reservesSneak(player, event.getDismounted())) event.setCancelled(true);
     }
 
-    @EventHandler public void onJoin(PlayerJoinEvent event) { mounts.concealFromNewObserver(event.getPlayer()); }
+    @EventHandler public void onJoin(PlayerJoinEvent event) {
+        Player player = event.getPlayer();
+        prepareControllers(player);
+        mounts.concealFromNewObserver(player);
+    }
+
+    private void prepareControllers(Player player) {
+        for (ItemStack item : player.getInventory().getContents()) controllerKind(item);
+        mounts.restoreCooldowns(player);
+    }
     @EventHandler public void onQuit(PlayerQuitEvent event) { clear(event.getPlayer()); }
     @EventHandler public void onDeath(PlayerDeathEvent event) { clear(event.getEntity()); }
     @EventHandler public void onWorldChange(PlayerChangedWorldEvent event) { clear(event.getPlayer()); }
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onHeld(PlayerItemHeldEvent event) { clear(event.getPlayer()); }
+    public void onHeld(PlayerItemHeldEvent event) {
+        Player player = event.getPlayer();
+        controllerKind(player.getInventory().getItem(event.getNewSlot()));
+        states.remove(player.getUniqueId());
+    }
 }

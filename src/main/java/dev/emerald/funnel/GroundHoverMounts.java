@@ -55,6 +55,9 @@ final class GroundHoverMounts {
     }
 
     private static final int DESCENT_TICKS = 20;
+    private static final int DEPLOYMENT_TICKS = 60 * 20;
+    private static final double STORAGE_DISTANCE_SQUARED = 10 * 10;
+    private static final long STORAGE_COOLDOWN_MILLIS = 10_000;
     private static final double REAR_OFFSET = 1.5;
     private static final double BOARDING_REACH_SQUARED = 5.5 * 5.5;
     private static final int RIDER_CONCEALMENT_TICKS = 5;
@@ -104,11 +107,12 @@ final class GroundHoverMounts {
 
     void toggle(Player player, Kind kind) {
         UUID owner = player.getUniqueId();
-        if (rides.containsKey(owner)) {
-            clear(owner);
+        Ride active = rides.get(owner);
+        if (active != null) {
+            if (active.kind == kind) clear(owner);
             return;
         }
-        if (kind == Kind.WAVERIDER && boardingLocked(player)) return;
+        if (boardingLocked(player, kind)) return;
         if (player.isInsideVehicle() || !player.isOnGround()) return;
         Location origin = player.getLocation();
         Location ahead = origin.clone().add(forward(origin.getYaw()).multiply(kind.approach));
@@ -209,19 +213,19 @@ final class GroundHoverMounts {
                 .add(0, (y - 8) / 16 * ride.kind.heightScale, 0);
     }
 
-    boolean driving(Player player) {
+    boolean driving(Player player, Kind kind) {
         Ride ride = rides.get(player.getUniqueId());
-        return ride != null && ride.ridden && ride.seat.equals(player.getVehicle());
+        return ride != null && ride.kind == kind && ride.ridden && ride.seat.equals(player.getVehicle());
     }
 
-    void board(Player player) {
+    void board(Player player, Kind kind) {
         Ride ride = rides.get(player.getUniqueId());
-        if (ride == null || ride.ridden || player.isInsideVehicle() || !ride.seat.isValid()
+        if (ride == null || ride.kind != kind || ride.ridden || player.isInsideVehicle() || !ride.seat.isValid()
                 || Bukkit.getCurrentTick() - ride.summoned < DESCENT_TICKS
                 || player.getWorld() != ride.seat.getWorld()
                 || player.getLocation().distanceSquared(ride.seat.getLocation()) > BOARDING_REACH_SQUARED
                 || !player.hasLineOfSight(ride.seat) || !clearance(ride.seat.getLocation())) return;
-        if (ride.kind == Kind.WAVERIDER && boardingLocked(player)) return;
+        if (boardingLocked(player, kind)) return;
         ride.ridden = ride.seat.addPassenger(player);
         if (ride.ridden && ride.kind == Kind.WAVERIDER) {
             ride.pilot = player;
@@ -229,13 +233,39 @@ final class GroundHoverMounts {
         }
     }
 
-    private boolean boardingLocked(Player player) {
-        long until = player.getPersistentDataContainer().getOrDefault(ramLockout, PersistentDataType.LONG, 0L);
-        long remaining = until - System.currentTimeMillis();
-        if (remaining <= 0) return false;
-        player.sendActionBar(net.kyori.adventure.text.Component.text(
-                "ウェイブライダー再搭乗まで " + ((remaining + 999) / 1000) + " 秒"));
-        return true;
+    static NamespacedKey cooldownGroup(Kind kind) {
+        return new NamespacedKey("funnel", kind.model + "_deployment");
+    }
+
+    private NamespacedKey cooldownExpiry(Kind kind) {
+        return kind == Kind.WAVERIDER ? ramLockout : cooldownGroup(kind);
+    }
+
+    private int remainingCooldown(Player player, Kind kind) {
+        long until = player.getPersistentDataContainer().getOrDefault(
+                cooldownExpiry(kind), PersistentDataType.LONG, 0L);
+        return (int) Math.clamp((until - System.currentTimeMillis() + 49) / 50, 0, Integer.MAX_VALUE);
+    }
+
+    void restoreCooldowns(Player player) {
+        for (Kind kind : Kind.values()) {
+            int remaining = remainingCooldown(player, kind);
+            if (remaining > 0) player.setCooldown(cooldownGroup(kind), remaining);
+        }
+    }
+
+    private void startCooldown(Player player, Kind kind, long milliseconds) {
+        NamespacedKey key = cooldownExpiry(kind);
+        var data = player.getPersistentDataContainer();
+        long until = System.currentTimeMillis() + milliseconds;
+        long previous = data.getOrDefault(key, PersistentDataType.LONG, 0L);
+        if (previous > until) return;
+        data.set(key, PersistentDataType.LONG, until);
+        player.setCooldown(cooldownGroup(kind), remainingCooldown(player, kind));
+    }
+
+    private boolean boardingLocked(Player player, Kind kind) {
+        return remainingCooldown(player, kind) > 0 || player.getCooldown(cooldownGroup(kind)) > 0;
     }
 
     boolean reservesSneak(Player player, Entity vehicle) {
@@ -250,11 +280,10 @@ final class GroundHoverMounts {
 
     void startRam(Player player) {
         Ride ride = rides.get(player.getUniqueId());
-        if (ride == null || ride.kind != Kind.WAVERIDER || !driving(player) || ride.ramTicks > 0) return;
+        if (ride == null || ride.kind != Kind.WAVERIDER || !driving(player, Kind.WAVERIDER) || ride.ramTicks > 0) return;
         ride.yaw = player.getLocation().getYaw();
         ride.ramTicks = RAM_TICKS;
-        player.getPersistentDataContainer().set(ramLockout, PersistentDataType.LONG,
-                System.currentTimeMillis() + RAM_LOCKOUT_MILLIS);
+        startCooldown(player, Kind.WAVERIDER, RAM_LOCKOUT_MILLIS);
         player.getWorld().playSound(player.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 1f, 1.4f);
     }
 
@@ -299,8 +328,7 @@ final class GroundHoverMounts {
     private void detonateRam(Ride ride) {
         Player player = ride.pilot;
         if (player == null || player.isDead()) return;
-        player.getPersistentDataContainer().set(ramLockout, PersistentDataType.LONG,
-                System.currentTimeMillis() + RAM_LOCKOUT_MILLIS);
+        startCooldown(player, Kind.WAVERIDER, RAM_LOCKOUT_MILLIS);
         player.setHealth(Math.min(player.getHealth(), 1));
         player.addPotionEffect(new PotionEffect(PotionEffectType.NAUSEA, 200, 0));
 
@@ -330,7 +358,8 @@ final class GroundHoverMounts {
                 || (ride.rear != null && (!ride.rear.isValid() || !ride.rearBoarding.isValid()))
                 || player.getWorld() != ride.seat.getWorld()
                 || (ride.ridden && !ride.seat.equals(player.getVehicle()))
-                || (!ride.ridden && (age > 300 || player.getLocation().distanceSquared(ride.seat.getLocation()) > 64))) {
+                || player.getLocation().distanceSquared(ride.seat.getLocation()) >= STORAGE_DISTANCE_SQUARED
+                || (ride.kind != Kind.BASE_JABBER && age >= DEPLOYMENT_TICKS)) {
             clear(owner);
             return;
         }
@@ -479,6 +508,9 @@ final class GroundHoverMounts {
     void clear(UUID owner) {
         Ride ride = rides.remove(owner);
         if (ride == null) return;
+        Player ownerPlayer = Bukkit.getPlayer(owner);
+        if (ownerPlayer != null && ride.kind != Kind.BASE_JABBER)
+            startCooldown(ownerPlayer, ride.kind, STORAGE_COOLDOWN_MILLIS);
         reveal(ride.pilot);
         ride.seat.eject();
         try {
