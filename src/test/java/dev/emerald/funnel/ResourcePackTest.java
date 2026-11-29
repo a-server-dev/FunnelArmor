@@ -370,28 +370,26 @@ class ResourcePackTest {
     }
 
 
-    @Test void everyGroundHoverHullHasWindowsAndAnOpenSeatVolume() throws Exception {
+    @Test void everyGroundHoverHullHasAnOpenSeatVolumeWithoutARoof() throws Exception {
         for (String id : java.util.List.of("waverider", "dendrobium", "basejabber")) {
             var path = java.nio.file.Path.of("resourcepack/assets/funnel/models/item", id + "_hull.json");
             var model = com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(path)).getAsJsonObject();
-            assertEquals("funnel:item/hover_cockpit_glass",
-                    model.getAsJsonObject("textures").get("glass").getAsString());
             int panes = 0;
             for (var value : model.getAsJsonArray("elements")) {
                 var element = value.getAsJsonObject();
                 if (element.getAsJsonObject("faces").entrySet().stream().anyMatch(face -> "#glass".equals(
                         face.getValue().getAsJsonObject().get("texture").getAsString()))) panes++;
                 for (double seatZ : id.equals("basejabber") ? new double[]{8, 8 - 1.5 / 2.12 * 16} : new double[]{8}) {
-                    double[] seat = {8, 20, seatZ};
-                    boolean insideSolid = true;
-                    for (int axis = 0; axis < 3; axis++) {
-                        insideSolid &= element.getAsJsonArray("from").get(axis).getAsDouble() < seat[axis]
-                                && seat[axis] < element.getAsJsonArray("to").get(axis).getAsDouble();
-                    }
-                    assertFalse(insideSolid, id + " seat must fit inside the canopy");
+                    var from = element.getAsJsonArray("from");
+                    var to = element.getAsJsonArray("to");
+                    boolean aboveSeat = from.get(0).getAsDouble() < 8 && to.get(0).getAsDouble() > 8
+                            && from.get(2).getAsDouble() < seatZ && to.get(2).getAsDouble() > seatZ
+                            && to.get(1).getAsDouble() > 15;
+                    assertFalse(aboveSeat, id + " must have an open seat above the armor");
+
                 }
             }
-            assertEquals(4, panes, id);
+            assertEquals(id.equals("waverider") ? 1 : 0, panes, id);
         }
     }
 
