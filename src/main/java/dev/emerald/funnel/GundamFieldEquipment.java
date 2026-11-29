@@ -26,6 +26,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDismountEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerAnimationEvent;
@@ -49,7 +50,8 @@ final class GundamFieldEquipment implements Listener {
     enum Kind {
         AKATSUKI("akatsuki", "§6アカツキ ヤタノカガミ", "§eF: 正面のビームを照準方向へ反射"),
         WAVERIDER("waverider", "§bZガンダム ウェイブライダー", "§eF: 呼び出し / 格納",
-                "§b右クリック: 搭乗 / 搭乗中はビーム・ライフル", "§d搭乗中の左クリック: バルカン砲", "§7WASDで地上移動 / しゃがみで降車"),
+                "§b右クリック: 搭乗 / 搭乗中はビーム・ライフル", "§d搭乗中の左クリック: バルカン砲", "§c搭乗中のしゃがみ右クリック: 突撃・自爆",
+                "§7自爆後はHP1 / 吐き気10秒 / 再搭乗不可60秒", "§7WASDで地上移動 / Fで降車・格納"),
         DENDROBIUM("dendrobium", "§fガンダム試作3号機 デンドロビウム", "§eF: オーキス呼び出し / 格納",
                 "§b降下完了後に右クリック: 搭乗", "§d搭乗中の右クリック: メガ・ビーム砲 / 左クリック: ミサイル斉射",
                 "§7WASDで低速地上移動 / しゃがみで降車"),
@@ -208,7 +210,8 @@ final class GundamFieldEquipment implements Listener {
             case BASE_JABBER -> mounts.board(player);
             case WAVERIDER -> {
                 if (!mounts.driving(player)) mounts.board(player);
-                else if (cooldown(player, kind, now, 19))
+                else if (player.getCurrentInput().isSneak() || player.isSneaking()) mounts.startRam(player);
+                else if (!mounts.ramming(player) && cooldown(player, kind, now, 19))
                     fireMountedShot(player, mounts.weaponPort(player, 4.19, 17.49, 28.69),
                             36, 4, Color.fromRGB(255, 117, 191), true);
             }
@@ -254,7 +257,8 @@ final class GundamFieldEquipment implements Listener {
         Player player = event.getPlayer();
         Kind kind = held(player);
         if (event.getAnimationType() != PlayerAnimationType.ARM_SWING || !usable(player)
-                || (kind != Kind.WAVERIDER && kind != Kind.DENDROBIUM) || !mounts.driving(player)) return;
+                || (kind != Kind.WAVERIDER && kind != Kind.DENDROBIUM) || !mounts.driving(player)
+                || mounts.ramming(player)) return;
         long now = Bukkit.getCurrentTick();
         if (secondaryCooldowns.getOrDefault(player.getUniqueId(), 0L) > now) return;
         boolean salvo = kind == Kind.DENDROBIUM;
@@ -475,6 +479,12 @@ final class GundamFieldEquipment implements Listener {
     private void clear(Player player) {
         states.remove(player.getUniqueId());
         mounts.clear(player.getUniqueId());
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onWaveRiderDismount(EntityDismountEvent event) {
+        if (event.isCancellable() && event.getEntity() instanceof Player player
+                && mounts.reservesSneak(player, event.getDismounted())) event.setCancelled(true);
     }
 
     @EventHandler public void onJoin(PlayerJoinEvent event) { mounts.concealFromNewObserver(event.getPlayer()); }

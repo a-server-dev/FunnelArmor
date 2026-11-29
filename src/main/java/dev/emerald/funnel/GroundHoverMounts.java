@@ -16,6 +16,7 @@ import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Interaction;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
@@ -57,8 +58,12 @@ final class GroundHoverMounts {
     private static final double REAR_OFFSET = 1.5;
     private static final double BOARDING_REACH_SQUARED = 5.5 * 5.5;
     private static final int RIDER_CONCEALMENT_TICKS = 5;
+    private static final int RAM_TICKS = 12;
+    private static final double RAM_STEP = .24;
+    private static final long RAM_LOCKOUT_MILLIS = 60_000;
     private final JavaPlugin plugin;
     private final NamespacedKey marker;
+    private final NamespacedKey ramLockout;
     private final Map<UUID, Ride> rides = new HashMap<>();
 
     private static final class Ride {
@@ -71,7 +76,7 @@ final class GroundHoverMounts {
         float yaw;
         boolean ridden;
         Player pilot;
-        Player passenger;
+        int ramTicks;
 
         Ride(ArmorStand seat, ItemDisplay hull, Kind kind, ArmorStand rear, Interaction rearBoarding,
                 long summoned, float yaw) {
@@ -88,6 +93,7 @@ final class GroundHoverMounts {
     GroundHoverMounts(JavaPlugin plugin) {
         this.plugin = plugin;
         marker = new NamespacedKey(plugin, "wave_rider");
+        ramLockout = new NamespacedKey(plugin, "wave_rider_ram_lockout");
         for (var world : Bukkit.getWorlds()) {
             for (var entity : world.getEntitiesByClasses(ItemDisplay.class, ArmorStand.class, Interaction.class)) {
                 if (entity.getPersistentDataContainer().has(marker, PersistentDataType.BYTE))
@@ -102,6 +108,7 @@ final class GroundHoverMounts {
             clear(owner);
             return;
         }
+        if (kind == Kind.WAVERIDER && boardingLocked(player)) return;
         if (player.isInsideVehicle() || !player.isOnGround()) return;
         Location origin = player.getLocation();
         Location ahead = origin.clone().add(forward(origin.getYaw()).multiply(kind.approach));
@@ -179,11 +186,7 @@ final class GroundHoverMounts {
             if (ride.ridden && player.getVehicle() == null && ride.rear.getPassengers().isEmpty()
                     && ride.rear.getWorld() == player.getWorld()
                     && player.getLocation().distanceSquared(ride.rear.getLocation()) <= 12.25
-                    && clearance(ride.rear.getLocation()) && ride.rear.addPassenger(player)) {
-                reveal(ride.passenger);
-                ride.passenger = player;
-                conceal(player);
-            }
+                    && clearance(ride.rear.getLocation())) ride.rear.addPassenger(player);
             return true;
         }
         return false;
@@ -218,10 +221,102 @@ final class GroundHoverMounts {
                 || player.getWorld() != ride.seat.getWorld()
                 || player.getLocation().distanceSquared(ride.seat.getLocation()) > BOARDING_REACH_SQUARED
                 || !player.hasLineOfSight(ride.seat) || !clearance(ride.seat.getLocation())) return;
+        if (ride.kind == Kind.WAVERIDER && boardingLocked(player)) return;
         ride.ridden = ride.seat.addPassenger(player);
-        if (ride.ridden && ride.kind != Kind.DENDROBIUM) {
+        if (ride.ridden && ride.kind == Kind.WAVERIDER) {
             ride.pilot = player;
             conceal(player);
+        }
+    }
+
+    private boolean boardingLocked(Player player) {
+        long until = player.getPersistentDataContainer().getOrDefault(ramLockout, PersistentDataType.LONG, 0L);
+        long remaining = until - System.currentTimeMillis();
+        if (remaining <= 0) return false;
+        player.sendActionBar(net.kyori.adventure.text.Component.text(
+                "ウェイブライダー再搭乗まで " + ((remaining + 999) / 1000) + " 秒"));
+        return true;
+    }
+
+    boolean reservesSneak(Player player, Entity vehicle) {
+        Ride ride = rides.get(player.getUniqueId());
+        return ride != null && ride.kind == Kind.WAVERIDER && ride.ridden && ride.seat.equals(vehicle);
+    }
+
+    boolean ramming(Player player) {
+        Ride ride = rides.get(player.getUniqueId());
+        return ride != null && ride.ramTicks > 0;
+    }
+
+    void startRam(Player player) {
+        Ride ride = rides.get(player.getUniqueId());
+        if (ride == null || ride.kind != Kind.WAVERIDER || !driving(player) || ride.ramTicks > 0) return;
+        ride.yaw = player.getLocation().getYaw();
+        ride.ramTicks = RAM_TICKS;
+        player.getPersistentDataContainer().set(ramLockout, PersistentDataType.LONG,
+                System.currentTimeMillis() + RAM_LOCKOUT_MILLIS);
+        player.getWorld().playSound(player.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 1f, 1.4f);
+    }
+
+    @SuppressWarnings("removal")
+    private boolean advanceRam(Player player, Ride ride, Location center) {
+        Vector step = forward(ride.yaw).multiply(RAM_STEP);
+        Location next = center;
+        boolean impact = false;
+        for (int i = 0; i < 4; i++) {
+            Location candidate = surface(next.clone().add(step), .61, 1.17);
+            if (candidate == null || !clearance(candidate)) {
+                impact = true;
+                break;
+            }
+            next = candidate;
+            Location nose = next.clone().add(forward(ride.yaw).multiply(2.65)).add(0, .58, 0);
+            if (!nose.isChunkLoaded() || !nose.getBlock().isPassable()
+                    || !nose.getWorld().getNearbyEntities(nose, .56, .57, .56,
+                            entity -> ramTarget(player, entity)).isEmpty()) {
+                impact = true;
+                break;
+            }
+        }
+        if (next != center && !ride.seat.teleport(next, TeleportFlag.EntityState.RETAIN_PASSENGERS))
+            return true;
+        Location hull = next.clone().add(0, ride.kind.hoverHeight, 0);
+        hull.setYaw(ride.yaw);
+        hull.setPitch(0);
+        ride.hull.teleport(hull);
+        exhaustCloud(next, forward(ride.yaw));
+        if (impact || ride.ramTicks == 1) return true;
+        ride.ramTicks--;
+        return false;
+    }
+
+    private static boolean ramTarget(Player player, Entity entity) {
+        return entity instanceof LivingEntity living && !entity.equals(player)
+                && !(entity instanceof ArmorStand) && !living.isDead()
+                && (!(entity instanceof Player target) || target.getGameMode() != org.bukkit.GameMode.SPECTATOR);
+    }
+
+    private void detonateRam(Ride ride) {
+        Player player = ride.pilot;
+        if (player == null || player.isDead()) return;
+        player.getPersistentDataContainer().set(ramLockout, PersistentDataType.LONG,
+                System.currentTimeMillis() + RAM_LOCKOUT_MILLIS);
+        player.setHealth(Math.min(player.getHealth(), 1));
+        player.addPotionEffect(new PotionEffect(PotionEffectType.NAUSEA, 200, 0));
+
+        Location blast = hullPoint(ride, 8, 10, 30);
+        var world = blast.getWorld();
+        if (player.getWorld() != world || !blast.isChunkLoaded()) return;
+        world.spawnParticle(Particle.EXPLOSION_EMITTER, blast, 1);
+        world.spawnParticle(Particle.CLOUD, blast, 32, .9, .5, .9, .06);
+        world.playSound(blast, Sound.ENTITY_GENERIC_EXPLODE, 1.2f, .85f);
+        for (Entity entity : world.getNearbyEntities(blast, 3, 3, 3, target -> ramTarget(player, target))) {
+            LivingEntity target = (LivingEntity) entity;
+            Vector delta = target.getEyeLocation().toVector().subtract(blast.toVector());
+            double distance = delta.length();
+            if (distance > 3 || (distance > .01 && world.rayTraceBlocks(blast, delta, distance,
+                    FluidCollisionMode.NEVER, true) != null)) continue;
+            target.damage(12 * (1 - distance / 4), player);
         }
     }
 
@@ -243,16 +338,12 @@ final class GroundHoverMounts {
         double bank = 0;
         if (ride.ridden) {
             if (ride.pilot != null) refreshLocalConcealment(player);
-            if (ride.passenger != null) {
-                if (ride.rear.equals(ride.passenger.getVehicle())) {
-                    refreshLocalConcealment(ride.passenger);
-                } else {
-                    reveal(ride.passenger);
-                    ride.passenger = null;
-                }
+            if (ride.ramTicks > 0) {
+                if (advanceRam(player, ride, center)) clear(owner);
+                return;
             }
             var input = player.getCurrentInput();
-            if (input.isSneak()) {
+            if (input.isSneak() && ride.kind != Kind.WAVERIDER) {
                 clear(owner);
                 return;
             }
@@ -364,7 +455,6 @@ final class GroundHoverMounts {
     void concealFromNewObserver(Player observer) {
         for (Ride ride : rides.values()) {
             hideFrom(observer, ride.pilot);
-            hideFrom(observer, ride.passenger);
         }
     }
 
@@ -390,14 +480,17 @@ final class GroundHoverMounts {
         Ride ride = rides.remove(owner);
         if (ride == null) return;
         reveal(ride.pilot);
-        reveal(ride.passenger);
         ride.seat.eject();
-        ride.seat.remove();
-        ride.hull.remove();
-        if (ride.rear != null) {
-            ride.rear.eject();
-            ride.rear.remove();
-            ride.rearBoarding.remove();
+        try {
+            if (ride.ramTicks > 0) detonateRam(ride);
+        } finally {
+            ride.seat.remove();
+            ride.hull.remove();
+            if (ride.rear != null) {
+                ride.rear.eject();
+                ride.rear.remove();
+                ride.rearBoarding.remove();
+            }
         }
     }
 
