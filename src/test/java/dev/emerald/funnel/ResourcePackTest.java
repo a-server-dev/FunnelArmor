@@ -175,10 +175,9 @@ class ResourcePackTest {
                         if (entry.getName().matches("assets/funnel/models/item/aerial_[a-z0-9_]+\\.json")) {
                             if (model.has("elements")) {
                                 assertTrue(model.getAsJsonArray("elements").size() > 0, entry.getName());
-                                String texture = model.getAsJsonObject("textures").get("0").getAsString();
-                                assertTrue(texture.startsWith("funnel:item/aerial_")
-                                                || texture.equals("funnel:item/equipment_redesign"),
-                                        entry.getName());
+                                assertTrue(model.getAsJsonObject("textures").get("0").getAsString()
+                                                .startsWith("funnel:item/aerial_"),
+                                        "Aerial source-based preview needs its own texture");
                                 for (var element : model.getAsJsonArray("elements")) {
                                     for (var face : element.getAsJsonObject().getAsJsonObject("faces").entrySet())
                                         assertEquals("#0", face.getValue().getAsJsonObject().get("texture").getAsString());
@@ -264,8 +263,10 @@ class ResourcePackTest {
                         if (entry.getName().matches(
                                 "assets/funnel/models/item/brau_bro_(controller|single_cannon|twin_cannon)\\.json")) {
                             String tex = model.getAsJsonObject("textures").get("0").getAsString();
-                            assertEquals("funnel:item/equipment_redesign", tex);
-                            assertFalse(model.getAsJsonArray("elements").isEmpty());
+                            assertEquals("funnel:item/brau_bro_cannon", tex);
+                            int min = entry.getName().contains("controller") ? 7
+                                    : entry.getName().contains("twin") ? 45 : 37;
+                            assertTrue(model.getAsJsonArray("elements").size() >= min);
                             for (var part : model.getAsJsonArray("elements")) {
                                 var e = part.getAsJsonObject();
                                 for (int axis = 0; axis < 3; axis++) {
@@ -362,7 +363,7 @@ class ResourcePackTest {
             assertEquals(60, checked,
                     "38 existing validated models + 15 advanced weapon models");
             assertEquals(2, aerialAliases, "Generic Aerial controller and legacy bit aliases");
-            assertEquals(41, aerialExports, "14 legacy models, 13 v2 models and 14 redesigned models");
+            assertEquals(27, aerialExports, "14 legacy models + 11 live bit-first pieces + idle and blocking v2 shields");
         }
     }
 
@@ -589,43 +590,6 @@ class ResourcePackTest {
     }
 
     @Test
-    void redesignedShieldCombinesTheElevenActiveBitModels() throws Exception {
-        var directory = java.nio.file.Path.of("resourcepack/assets/funnel");
-        var shieldModel = parse(java.nio.file.Files.readAllBytes(
-                directory.resolve("models/item/aerial_v3_escutcheon.json")));
-        var shield = shieldModel.getAsJsonArray("elements");
-        int offset = 0;
-        for (int i = 1; i <= 11; i++) {
-            String id = "aerial_v2_bit_%02d".formatted(i);
-            var item = parse(java.nio.file.Files.readAllBytes(directory.resolve("items/" + id + ".json")));
-            String model = item.getAsJsonObject("model").get("model").getAsString();
-            assertEquals("funnel:item/aerial_v3_bit_%02d".formatted(i), model);
-            var bit = parse(java.nio.file.Files.readAllBytes(
-                    directory.resolve("models/" + model.substring("funnel:".length()) + ".json")))
-                    .getAsJsonArray("elements");
-            var translation = new double[3];
-            for (int axis = 0; axis < 3; axis++) {
-                translation[axis] = shield.get(offset).getAsJsonObject().getAsJsonArray("from")
-                        .get(axis).getAsDouble() - bit.get(0).getAsJsonObject().getAsJsonArray("from")
-                        .get(axis).getAsDouble();
-            }
-            for (var part : bit) {
-                var assembled = shield.get(offset++).getAsJsonObject();
-                var detached = part.getAsJsonObject();
-                assertEquals(detached.get("faces"), assembled.get("faces"));
-                for (String endpoint : java.util.List.of("from", "to")) {
-                    for (int axis = 0; axis < 3; axis++) {
-                        assertEquals(detached.getAsJsonArray(endpoint).get(axis).getAsDouble()
-                                + translation[axis], assembled.getAsJsonArray(endpoint).get(axis)
-                                .getAsDouble(), .0002);
-                    }
-                }
-            }
-        }
-        assertEquals(4, shield.size() - offset);
-    }
-
-    @Test
     void aerialShieldUsesVanillaBlockingStateButKeepsEscutcheonGeometry() throws Exception {
         java.util.Map<String, JsonObject> found = new java.util.HashMap<>();
         try (InputStream stream = getClass().getResourceAsStream("/funnel-pack.zip")) {
@@ -635,8 +599,8 @@ class ResourcePackTest {
                 while ((entry = zip.getNextEntry()) != null) {
                     String name = entry.getName();
                     if (name.equals("assets/funnel/items/aerial_escutcheon.json")
-                            || name.equals("assets/funnel/models/item/aerial_v3_escutcheon.json")
-                            || name.equals("assets/funnel/models/item/aerial_v3_escutcheon_blocking.json"))
+                            || name.equals("assets/funnel/models/item/aerial_v2_escutcheon.json")
+                            || name.equals("assets/funnel/models/item/aerial_v2_escutcheon_blocking.json"))
                         found.put(name, parse(zip.readAllBytes()));
                     assertNotEquals("assets/minecraft/items/shield.json", name,
                             "Do not replace the appearance of normal vanilla shields globally");
@@ -649,13 +613,13 @@ class ResourcePackTest {
                 .getAsJsonObject("model");
         assertEquals("minecraft:condition", custom.get("type").getAsString());
         assertEquals("minecraft:using_item", custom.get("property").getAsString());
-        assertEquals("funnel:item/aerial_v3_escutcheon",
+        assertEquals("funnel:item/aerial_v2_escutcheon",
                 custom.getAsJsonObject("on_false").get("model").getAsString());
-        assertEquals("funnel:item/aerial_v3_escutcheon_blocking",
+        assertEquals("funnel:item/aerial_v2_escutcheon_blocking",
                 custom.getAsJsonObject("on_true").get("model").getAsString());
-        JsonObject idle = found.get("assets/funnel/models/item/aerial_v3_escutcheon.json");
-        JsonObject raised = found.get("assets/funnel/models/item/aerial_v3_escutcheon_blocking.json");
-        assertFalse(idle.getAsJsonArray("elements").isEmpty());
+        JsonObject idle = found.get("assets/funnel/models/item/aerial_v2_escutcheon.json");
+        JsonObject raised = found.get("assets/funnel/models/item/aerial_v2_escutcheon_blocking.json");
+        assertEquals(491, idle.getAsJsonArray("elements").size());
         assertEquals(idle.get("elements"), raised.get("elements"),
                 "Blocking must only change pose, never remove GUND bits");
         assertEquals(idle.get("textures"), raised.get("textures"));

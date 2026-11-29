@@ -3,7 +3,8 @@ package dev.emerald.funnel;
 import java.util.List;
 
 /**
- * Four wired turret pods, each with two recessed muzzles. Total: eight particle emitters.
+ * Four reference-shaped wired turret pods, each with two conical
+ * white muzzles. Total: eight particle emitters.
  * These are lateral muzzle offsets in world blocks relative to each gun's
  * forward direction, preserving the source model's barrel spacing.
  */

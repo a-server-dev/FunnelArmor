@@ -642,10 +642,10 @@ final class GundamHeavyWeapons implements Listener {
         w.playSound(origin,Sound.ENTITY_GENERIC_EXPLODE,3f,.52f);
         w.playSound(origin,Sound.BLOCK_BEACON_DEACTIVATE,2.6f,.5f);
         w.spawnParticle(Particle.EXPLOSION_EMITTER,origin,1,0,0,0,0);
-        w.spawnParticle(Particle.EXPLOSION,origin,14,1.15,1.15,1.15,.025);
+        w.spawnParticle(Particle.EXPLOSION,origin,52,1.8,1.4,1.8,.025,null,true);
         w.spawnParticle(Particle.FLASH,origin,4,.65,.65,.65,0,Color.fromRGB(255,245,210));
-        w.spawnParticle(Particle.CLOUD,origin,60,1.4,.65,1.4,.06);
-        w.spawnParticle(Particle.SMOKE,origin,55,1.1,.8,1.1,.05);
+        w.spawnParticle(Particle.CLOUD,origin,230,2.2,.85,2.2,.095,null,true);
+        w.spawnParticle(Particle.SMOKE,origin,170,1.65,1.15,1.65,.065,null,true);
         w.spawnParticle(Particle.FLAME,origin,30,.85,.85,.85,.035);
         for(Entity e:w.getNearbyEntities(origin,radius,radius,radius)) {
             if(!targetable(e,shooter))continue;
@@ -683,7 +683,7 @@ final class GundamHeavyWeapons implements Listener {
         new org.bukkit.scheduler.BukkitRunnable(){
             int frame;
             @Override public void run(){
-                if(frame>=30||!world.isChunkLoaded(chunkX,chunkZ)){
+                if(frame>=40||!world.isChunkLoaded(chunkX,chunkZ)){
                     cancel();
                     return;
                 }
@@ -697,25 +697,30 @@ final class GundamHeavyWeapons implements Listener {
                         world.spawnParticle(Particle.DUST,wave,1,0,0,0,0,frame<5?hot:ember);
                         if(i%2==0){
                             Location wake=origin.clone().add(x*.72,.6,z*.72);
-                            world.spawnParticle(Particle.CLOUD,wake,2,.15,.12,.15,.015);
+                            world.spawnParticle(Particle.CLOUD,wake,8,.23,.18,.23,.035,null,true);
                         }
                     }
                 }
                 if(frame<9){
                     Location fireball=origin.clone().add(0,.5+frame*.32,0);
                     double spread=size*(.11+frame*.021);
+                    world.spawnParticle(Particle.EXPLOSION,fireball,12,
+                        spread,.8,spread,.015,null,true);
+                    world.spawnParticle(Particle.CLOUD,fireball,65,
+                        spread,spread*.7,spread,.07,null,true);
                     world.spawnParticle(Particle.FLAME,fireball,28,spread,spread,spread,.07);
                     world.spawnParticle(Particle.ELECTRIC_SPARK,fireball,18,spread,.5,spread,.18);
                 }
                 double rise=Math.min(1.35,(frame+1)/18.0)*size;
                 Location stem=origin.clone().add(0,rise*.55,0);
-                world.spawnParticle(Particle.SMOKE,stem,20,size*.10,rise*.22,size*.10,.025);
+                world.spawnParticle(Particle.SMOKE,stem,55,size*.13,rise*.24,size*.13,.035,null,true);
+                world.spawnParticle(Particle.CLOUD,stem,48,size*.15,rise*.24,size*.15,.045,null,true);
                 if(frame>=4){
                     Location crown=origin.clone().add(0,rise,0);
                     double width=size*Math.min(.56,.15+frame*.021);
-                    world.spawnParticle(Particle.CLOUD,crown,38,width,size*.09,width,.035);
-                    world.spawnParticle(Particle.CAMPFIRE_SIGNAL_SMOKE,crown,12,
-                        width*.8,size*.11,width*.8,.02);
+                    world.spawnParticle(Particle.CLOUD,crown,115,width,size*.13,width,.055,null,true);
+                    world.spawnParticle(Particle.CAMPFIRE_SIGNAL_SMOKE,crown,26,
+                        width*.8,size*.15,width*.8,.025,null,true);
                 }
                 if(frame==5)
                     world.playSound(origin,Sound.ENTITY_GENERIC_EXPLODE,1.6f,.5f);

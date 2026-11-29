@@ -81,9 +81,10 @@ class BrauBroForwardFormationTest {
             JsonArray source=bb.getAsJsonArray("elements");
             JsonArray elements=pack.getAsJsonArray("elements");
             assertEquals(source.size(),elements.size());
-            assertEquals("funnel:item/equipment_redesign",
+            assertTrue(source.size()>=160,"Detailed weapon must not regress to a plain box");
+            assertEquals("funnel:item/brau_bro_cannon",
                 pack.getAsJsonObject("textures").get("0").getAsString());
-            assertEquals(3, bb.getAsJsonArray("outliner").size());
+            assertTrue(bb.getAsJsonArray("outliner").size()>=8);
             for (int i=0;i<source.size();i++) {
                 var a=source.get(i).getAsJsonObject();
                 var b=elements.get(i).getAsJsonObject();
@@ -95,7 +96,7 @@ class BrauBroForwardFormationTest {
                     JsonArray packed=b.getAsJsonObject("faces")
                         .getAsJsonObject(face).getAsJsonArray("uv");
                     for (int k=0;k<4;k++) {
-                        assertEquals(atlas.get(k).getAsDouble() / (k % 2 == 0 ? 4 : 1),
+                        assertEquals(atlas.get(k).getAsDouble()/4,
                             packed.get(k).getAsDouble(), 1e-6,
                             mode+" "+i+" "+face+" UV parity");
                     }
@@ -104,24 +105,27 @@ class BrauBroForwardFormationTest {
         }
     }
 
-    @Test void recessedMuzzlesAndCableSocketMatchTheirDefaultWorldOffsets() throws Exception {
-        var source = parse(Path.of("models", "brau_bro_twin_cannon.bbmodel"));
-        var elements = source.getAsJsonArray("elements");
-        double scale = .74 / 16;
-        int emitter = 0;
-        for (var element : elements) {
-            var part = element.getAsJsonObject();
-            if (!part.get("name").getAsString().equals("Muzzle energy core")) continue;
-            double lateral = Math.abs(center(part, 0) - 8) * scale;
-            assertEquals(.102, lateral, .002);
-            assertEquals(.61, (part.getAsJsonArray("to").get(2).getAsDouble() - 8) * scale, .01);
-            assertEquals(8, center(part, 1), .001);
-            emitter++;
+    @Test void allFourPodsShareTwoWhitePointedConesAndTopCableNeck() throws Exception {
+        for (String mode:List.of("single_cannon","twin_cannon")) {
+            var a=parse(Path.of("models","brau_bro_"+mode+".bbmodel"))
+                .getAsJsonArray("elements");
+            for(int emitter=1;emitter<=2;emitter++) {
+                var base=find(a,"Emitter "+emitter+" white ceramic conical section 0");
+                var tip=find(a,"Emitter "+emitter+" white ceramic conical section 10");
+                assertTrue(tip.getAsJsonArray("from").get(2).getAsDouble()
+                    > base.getAsJsonArray("to").get(2).getAsDouble());
+                assertTrue(width(tip,0)<width(base,0));
+                assertTrue(width(tip,1)<width(base,1));
+                assertNotNull(find(a,"Emitter "+emitter+" wide metal ring drum"));
+                assertNotNull(find(a,"Emitter "+emitter+" final ceramic pinpoint"));
+            }
+            assertNotNull(find(a,"Top violet elevated cable swivel"));
+            assertNotNull(find(a,"Upper cable attachment terminal"));
+            assertNotNull(find(a,"Arched black upward cable segment 6"));
+            assertNotNull(find(a,"Port black deep cooling slot 4"));
+            assertNotNull(find(a,"Starboard black deep cooling slot 4"));
+            assertNotNull(find(a,"Top broad blue-violet armor"));
         }
-        assertEquals(2, emitter);
-        var socket = find(elements, "Upper cable attachment terminal");
-        assertEquals(.27, (center(socket, 1) - 8) * scale, .01);
-        assertEquals(-.04, (center(socket, 2) - 8) * scale, .02);
     }
 
     private JsonObject find(JsonArray array,String name) {
@@ -132,8 +136,8 @@ class BrauBroForwardFormationTest {
         fail("Missing named detail "+name);
         return null;
     }
-    private double center(JsonObject element,int axis) {
-        return (element.getAsJsonArray("to").get(axis).getAsDouble()
-            + element.getAsJsonArray("from").get(axis).getAsDouble()) / 2;
+    private double width(JsonObject element,int axis) {
+        return element.getAsJsonArray("to").get(axis).getAsDouble()
+            - element.getAsJsonArray("from").get(axis).getAsDouble();
     }
 }

@@ -48,7 +48,7 @@ import java.util.UUID;
 
 /**
  * MAN-03 Brau-Bro: a HANDHELD controller launches four real ItemDisplay
- * cannon pods while 4 separate, physical, continuously updated tethers
+ * cannon pods while four physical, continuously updated tethers
  * remain attached between waist harness and moving cannon roots.
  *
  * Left click OR sneak + right click toggles extension and retrieval.
@@ -57,9 +57,8 @@ import java.util.UUID;
  * follow the player smoothly even while deployed; the wires remain attached.
  */
 final class BrauBroWaistCannons implements Listener {
-    private static final int CABLE_SEGMENTS = 1;
-    private static final float CABLE_THICKNESS = .034f;
-    private static final float DEFAULT_MODEL_SCALE = .74f;
+    private static final int CABLE_SEGMENTS = 6;
+    private static final float CABLE_THICKNESS = .052f;
 
     private final JavaPlugin plugin;
     private final NamespacedKey controllerKey;
@@ -157,7 +156,8 @@ final class BrauBroWaistCannons implements Listener {
 
     private ItemDisplay spawnPod(Player player, BrauBroWaistLayout.Mount mount) {
         return player.getWorld().spawn(player.getLocation(), ItemDisplay.class, d -> {
-            d.setItemStack(twinVisual);
+            d.setItemStack(twinVisual); // All four use the SAME reference-shaped twin-muzzle pod.
+            // Leave the existing v0.18.0 geometry and fixed display transform.
             d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
             d.setBillboard(Display.Billboard.FIXED);
             d.setPersistent(false);
@@ -166,8 +166,8 @@ final class BrauBroWaistCannons implements Listener {
             d.setSilent(true);
             d.setTeleportDuration(0);
             d.setInterpolationDuration(0);
-            float scale = (float) plugin.getConfig().getDouble("brau-bro.model-scale", DEFAULT_MODEL_SCALE);
-            if (!Float.isFinite(scale) || scale < .1f || scale > 1.5f) scale = DEFAULT_MODEL_SCALE;
+            float scale = (float) plugin.getConfig().getDouble("brau-bro.model-scale", .74);
+            if (!Float.isFinite(scale) || scale < .1f || scale > 1.5f) scale = .74f;
             d.setTransformation(new Transformation(new Vector3f(), new AxisAngle4f(),
                     new Vector3f(scale, scale, scale), new AxisAngle4f()));
             d.getPersistentDataContainer().set(displayMarker, PersistentDataType.BYTE, (byte) 1);
@@ -176,8 +176,6 @@ final class BrauBroWaistCannons implements Listener {
 
     private BlockDisplay spawnWire(Player player) {
         return player.getWorld().spawn(player.getLocation(), BlockDisplay.class, d -> {
-            // One continuous cable from harness to pod. Segmented rods were
-            // seen disconnected and additionally inherited the player's yaw.
             d.setBlock(Material.GRAY_CONCRETE.createBlockData());
             d.setBillboard(Display.Billboard.FIXED);
             d.setPersistent(false);
@@ -334,16 +332,15 @@ final class BrauBroWaistCannons implements Listener {
             Location turret = state.positions[pod];
             if (turret == null || !turret.getWorld().equals(world)) continue;
 
-            // BBModel +Z is the muzzle direction. ItemDisplay's built-in
+            // BBModel +Z is the white cone direction. ItemDisplay's built-in
             // 180-degree correction cancels the resource-pack FIXED 180-degree
             // pose, so use the displayed entity yaw directly (no -180).
             var facing = BrauBroWaistLayout.podForward(turret.getYaw());
             Vector forward = new Vector(facing.x(), 0, facing.z());
             Vector right = horizontalRight(forward);
-            double modelScale = state.pods.get(pod).getTransformation().getScale().x / DEFAULT_MODEL_SCALE;
             Location muzzle = turret.clone()
-                .add(forward.multiply(.61 * modelScale))
-                .add(right.multiply(emitter.lateral() * modelScale));
+                .add(forward.clone().multiply(.61))
+                .add(right.multiply(emitter.lateral()));
             muzzle.setYaw(0);
             muzzle.setPitch(0);
 
@@ -443,9 +440,9 @@ final class BrauBroWaistCannons implements Listener {
         Quaternionf orientation = new Quaternionf().rotationTo(
             new Vector3f(0, 1, 0), direction);
         // BlockDisplay's unit cube is centered around the Y segment line:
-        // rotate the thickness offset but leave the start of the rod at a.
+        // Rotate the centering offset and overlap adjacent links slightly at their joints.
         Vector3f centering = orientation.transform(
-            new Vector3f(-CABLE_THICKNESS / 2, 0, -CABLE_THICKNESS / 2),
+            new Vector3f(-CABLE_THICKNESS / 2, -.015f, -CABLE_THICKNESS / 2),
             new Vector3f());
         // CRITICAL: entity yaw/pitch must be neutral. Otherwise Minecraft
         // applies the inherited player yaw on top of 'orientation', making
@@ -455,7 +452,7 @@ final class BrauBroWaistCannons implements Listener {
         neutral.setPitch(0f);
         segment.teleport(neutral);
         segment.setTransformation(new Transformation(centering, orientation,
-            new Vector3f(CABLE_THICKNESS, (float) length, CABLE_THICKNESS),
+            new Vector3f(CABLE_THICKNESS, (float) length + .030f, CABLE_THICKNESS),
             new Quaternionf()));
     }
 
@@ -470,18 +467,31 @@ final class BrauBroWaistCannons implements Listener {
             var mount = BrauBroWaistLayout.MOUNTS.get(i);
             Location harness = worldOffset(player.getLocation(), forward, right,
                 BrauBroWaistLayout.cableBase(mount), sneakShift);
-            // The cable attaches to the top socket behind the muzzles.
-            // Fixed model and built-in ItemDisplay rotations cancel.
+            // Keep the cable on the TOP curved socket, behind the forward
+            // white cones. The model and its beam now share one orientation.
+            // Do not subtract 180 from the pod yaw: fixed model and built-in
+            // ItemDisplay rotations already cancel.
             var facing = BrauBroWaistLayout.podForward(podLocations[i].getYaw());
             Vector podForward = new Vector(facing.x(), 0, facing.z());
-            double modelScale = state.pods.get(i).getTransformation().getScale().x / DEFAULT_MODEL_SCALE;
             Location coupling = podLocations[i].clone()
-                .add(0, .27 * modelScale, 0).subtract(podForward.multiply(.04 * modelScale));
-            segment(state.cables.get(i), harness, coupling);
+                .add(0, .27, 0).subtract(podForward.multiply(.04));
+            var start = new BrauBroWaistLayout.Offset(0, 0, 0);
+            var end = new BrauBroWaistLayout.Offset(coupling.getX() - harness.getX(),
+                coupling.getY() - harness.getY(), coupling.getZ() - harness.getZ());
+            double sag = Math.min(.58, harness.distance(coupling) * .16);
+            Location previous = harness;
+            for (int link = 0; link < CABLE_SEGMENTS; link++) {
+                var offset = BrauBroWaistLayout.cablePoint(start, end,
+                    (link + 1.0) / CABLE_SEGMENTS, sag);
+                Location next = harness.clone().add(offset.side(), offset.height(), offset.forward());
+                segment(state.cables.get(i * CABLE_SEGMENTS + link), previous, next);
+                previous = next;
+            }
         }
     }
 
     private void tick() {
+        long tick = Bukkit.getCurrentTick();
         fireUntil.values().removeIf(until->until<=Bukkit.getCurrentTick());
         if (!enabled()) {
             stop();
@@ -523,7 +533,15 @@ final class BrauBroWaistCannons implements Listener {
                 Location target = state.extended ? worldOffset(base,
                     forward, right, BrauBroWaistLayout.launched(mount, reach()),
                     sneakShift) : home;
-                target.setYaw(home.getYaw());
+                if (state.extended) {
+                    double phase = (tick % 120) * Math.TAU / 120 + i * Math.TAU / 4;
+                    target.add(right.clone().multiply(Math.cos(phase) * .24))
+                        .add(forward.clone().multiply(Math.sin(phase) * .18))
+                        .add(0, Math.sin(phase) * .28, 0);
+                    target.setYaw(home.getYaw() + (float) (Math.cos(phase) * 5));
+                } else {
+                    target.setYaw(home.getYaw());
+                }
                 target.setPitch(0);
 
                 double distance = state.positions[i].distance(target);

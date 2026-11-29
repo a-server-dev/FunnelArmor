@@ -45,28 +45,28 @@ class BrauBroPodOrientationTest {
         }
     }
 
-    @Test void authoredMuzzlesPointTowardLocalPositiveZAndCableStartsBehind() throws Exception {
+    @Test void authoredWhiteConesPointTowardLocalPositiveZAndCableStartsBehind() throws Exception {
         JsonObject model=JsonParser.parseString(Files.readString(Path.of(
             "models/brau_bro_twin_cannon.bbmodel"))).getAsJsonObject();
-        double maxMuzzleZ = Double.NEGATIVE_INFINITY;
+        double maxConeZ = Double.NEGATIVE_INFINITY;
         double minTopCableZ = Double.POSITIVE_INFINITY;
-        int muzzles=0;
+        int cones=0;
         for(var e:model.getAsJsonArray("elements")) {
             var cuboid=e.getAsJsonObject();
             String name=cuboid.get("name").getAsString();
-            if(name.equals("Muzzle energy core")) {
-                muzzles++;
-                maxMuzzleZ=Math.max(maxMuzzleZ,
+            if(name.contains("final ceramic pinpoint")) {
+                cones++;
+                maxConeZ=Math.max(maxConeZ,
                     cuboid.getAsJsonArray("to").get(2).getAsDouble());
             }
             if(name.equals("Upper cable attachment terminal")) {
                 minTopCableZ=cuboid.getAsJsonArray("from").get(2).getAsDouble();
             }
         }
-        assertEquals(2, muzzles);
-        assertTrue(maxMuzzleZ > 20.5);
+        assertEquals(2, cones);
+        assertTrue(maxConeZ > 20.5);
         assertTrue(minTopCableZ < 8);
-        assertTrue(maxMuzzleZ-minTopCableZ > 12);
+        assertTrue(maxConeZ-minTopCableZ > 12);
     }
 
     @Test void itemDisplayFixedAndIntrinsicRotationsCancelWithoutEntityYawFlip() throws Exception {

@@ -16,14 +16,14 @@ class BrauBroCableContinuityTest {
         return Files.readString(Path.of("src/main/java/dev/emerald/funnel/BrauBroWaistCannons.java"));
     }
 
-    @Test void exactlyOneContinuousWireIsUsedForEachOfTheFourCannons() throws Exception {
-        var body=source();
-        assertTrue(body.contains("CABLE_SEGMENTS = 1;"),
-            "One cable entity per pod prevents gaps between independently interpolated links");
-        assertTrue(body.contains("new ArrayList<>(4 * CABLE_SEGMENTS)"));
-        assertTrue(body.contains("state.cables.get(i)"));
+    @Test void eachCableUsesAnOverlappingChainWithSharedEndpoints() throws Exception {
+        var body = source();
+        assertTrue(body.contains("CABLE_SEGMENTS = 6;"));
+        assertTrue(body.contains("Location previous = harness"));
+        assertTrue(body.contains("(link + 1.0) / CABLE_SEGMENTS"));
+        assertTrue(body.contains("previous = next"));
+        assertTrue(body.contains("(float) length + .030f"));
         assertTrue(body.contains("ensureCables(player, state)"));
-        assertFalse(body.contains("CABLE_SEGMENTS = 3;"));
     }
 
     @Test void wireRotationMustNotBeAppliedTwiceThroughTeleportYaw() throws Exception {
@@ -50,7 +50,7 @@ class BrauBroCableContinuityTest {
             "Frozen world targets produced non-following turrets in v0.21");
         assertTrue(body.contains("BrauBroWaistLayout.podForward(podLocations[i].getYaw())"));
         assertTrue(body.contains("worldOffset(player.getLocation(), forward, right,"));
-        assertTrue(body.contains("segment(state.cables.get(i), harness, coupling)"));
+        assertTrue(body.contains("segment(state.cables.get(i * CABLE_SEGMENTS + link), previous, next)"));
         assertTrue(body.contains("runTaskTimer(plugin, this::tick, 1L, 1L)"),
             "Both wire endpoints must refresh each tick");
     }

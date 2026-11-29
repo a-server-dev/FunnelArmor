@@ -49,7 +49,7 @@ class BrauBroWaistCannonsTest {
             assertEquals("funnel:item/" + id,
                 item.getAsJsonObject("model").get("model").getAsString());
             JsonObject pack = read(MODEL.resolve(id + ".json"));
-            assertEquals("funnel:item/equipment_redesign",
+            assertEquals("funnel:item/brau_bro_cannon",
                 pack.getAsJsonObject("textures").get("0").getAsString());
             JsonObject bb = read(Path.of("models", id + ".bbmodel"));
             JsonArray raw = bb.getAsJsonArray("elements");
@@ -77,11 +77,12 @@ class BrauBroWaistCannonsTest {
         }
     }
 
-    @Test void bothModelIdsUseTheSameTwinEmitterPod() throws Exception {
+    @Test void bothLegacyModelIdsAreNowIdenticalTwinConePods() throws Exception {
         var single=read(Path.of("models/brau_bro_single_cannon.bbmodel"))
             .getAsJsonArray("elements");
         var twin=read(Path.of("models/brau_bro_twin_cannon.bbmodel"))
             .getAsJsonArray("elements");
+        assertTrue(single.size() >= 200);
         assertEquals(twin.size(),single.size());
         for(int i=0;i<single.size();i++) {
             var a=single.get(i).getAsJsonObject();
@@ -90,9 +91,17 @@ class BrauBroWaistCannonsTest {
             assertEquals(a.get("from"),b.get("from"));
             assertEquals(a.get("to"),b.get("to"));
         }
-        for (String component : List.of("Central cable spool", "Upper cable attachment terminal",
-                "Recessed inner barrel", "Muzzle energy core")) {
-            assertNotNull(find(twin, component));
+        for(String model : List.of("single_cannon", "twin_cannon")) {
+            var parts=read(Path.of("models/brau_bro_"+model+".bbmodel"))
+                .getAsJsonArray("elements");
+            for(int emitter=1;emitter<=2;emitter++) {
+                String base="Emitter "+emitter;
+                assertNotNull(find(parts,base+" ivory ceramic base collar"));
+                assertNotNull(find(parts,base+" final ceramic pinpoint"));
+                for(int section=0;section<11;section++)
+                    assertNotNull(find(parts,
+                        base+" white ceramic conical section "+section));
+            }
         }
     }
 

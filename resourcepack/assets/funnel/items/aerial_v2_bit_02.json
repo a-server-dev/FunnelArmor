@@ -1,1 +1,6 @@
-{"model":{"type":"minecraft:model","model":"funnel:item/aerial_v3_bit_02"}}
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "funnel:item/aerial_v2_bit_02"
+  }
+}
