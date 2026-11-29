@@ -1054,8 +1054,8 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
                     + ((remaining + 19) / 20) + "秒"));
             return;
         }
-        // Config may narrow the search further but must not exceed eight blocks.
-        double range = Math.max(1.0, Math.min(8.0,
+        // Config controls the lock-on search distance.
+        double range = Math.max(1.0, Math.min(128.0,
                 getConfig().getDouble("qubeley.target-range", 8.0)));
         Mob closest = null;
         double best = range * range;
@@ -1213,7 +1213,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
                 beginQubeleyReturn(id, player);
                 continue;
             }
-            double range = Math.max(1.0, Math.min(8.0,
+            double range = Math.max(1.0, Math.min(128.0,
                     getConfig().getDouble("qubeley.target-range", 8.0)));
             if (target.getLocation().distanceSquared(player.getLocation()) > range * range) {
                 beginQubeleyReturn(id, player);

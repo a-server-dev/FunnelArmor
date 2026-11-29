@@ -148,11 +148,11 @@ final class GundamMotionWeapons implements Listener {
     }
     private boolean hammer(Player p,Motion m,int t){
         Location anchor=hammerAnchor(p);Vector f=forward(p),r=right(f);Location old=m.ball.clone();
-        double max=Math.max(.1,number("hammer","range",7,12));
+        double max=Math.max(.1,number("hammer","range",7,128));
         if(m.attackMode==1||m.attackMode==2){
             if(t<19){
                 double progress=Math.min(1,t/18.0), envelope=Math.sin(Math.PI*progress);
-                double reach=Math.min(max,.65+3.7*envelope);
+                double reach=Math.min(max,.65+Math.max(0,max-.65)*envelope*(3.7/6.35));
                 Location goal;
                 if(m.attackMode==1){
                     double angle=handSide(p)*(1.65-3.30*progress);
@@ -162,7 +162,7 @@ final class GundamMotionWeapons implements Listener {
                     goal=anchor.clone().add(f.clone().multiply(Math.cos(angle)*reach)).add(r.clone().multiply(handSide(p)*.65*(1-progress))).add(0,Math.max(-.95,Math.sin(angle)*reach),0);
                 }
                 m.ball=clip(anchor,clip(old,goal));
-                if(t>=4){strike(p,m,old,m.ball,.60);if(t%2==0)p.getWorld().spawnParticle(Particle.CRIT,m.ball,2,.1,.1,.1,.01);}
+                if(t>=4){strike(p,m,old,m.ball,number("hammer","sweep-hit-radius",.60,8));if(t%2==0)p.getWorld().spawnParticle(Particle.CRIT,m.ball,2,.1,.1,.1,.01);}
                 if(t==5)p.getWorld().playSound(anchor,Sound.ENTITY_PLAYER_ATTACK_SWEEP,1f,.65f);
             }else m.returning=true;
         }else{
@@ -178,7 +178,7 @@ final class GundamMotionWeapons implements Listener {
                     Vector offset=clipped.toVector().subtract(anchor.toVector());
                     if(offset.length()>max){clipped=anchor.clone().add(offset.normalize().multiply(max));m.returning=true;}
                     if(clipped.distanceSquared(desired)>.01){m.returning=true;p.getWorld().playSound(clipped,Sound.BLOCK_ANVIL_LAND,.6f,1.4f);}
-                    m.ball=clip(anchor,clipped);m.velocity.multiply(.99).add(new Vector(0,-.035,0));strike(p,m,old,m.ball,.55);
+                    m.ball=clip(anchor,clipped);m.velocity.multiply(.99).add(new Vector(0,-.035,0));strike(p,m,old,m.ball,number("hammer","throw-hit-radius",.55,8));
                     p.getWorld().spawnParticle(Particle.FLAME,m.ball,4,.14,.14,.14,.025);
                 }else m.returning=true;
             }
@@ -222,7 +222,7 @@ final class GundamMotionWeapons implements Listener {
         double open=Math.max(0,Math.min(1,Math.min((t+1)/4.0,(duration+8-t)/5.0)));
         wings(p,m,t,open);
         Location now=p.getLocation();if(m.lastPlayer!=null&&m.lastPlayer.getWorld()==now.getWorld()&&m.lastPlayer.distanceSquared(now)<16){
-            if(t>3&&t<=duration+3)strike(p,m,m.lastPlayer.clone().add(0,.9,0),now.clone().add(0,.9,0),.85);
+            if(t>3&&t<=duration+3)strike(p,m,m.lastPlayer.clone().add(0,.9,0),now.clone().add(0,.9,0),number("destiny","hit-radius",.85,8));
             if(t%2==0&&t>3){Location ghost=m.lastPlayer.clone();for(int j=0;j<6;j++){ghost.add(0,.25,0);p.getWorld().spawnParticle(Particle.DUST,ghost,2,.22,.03,.15,0,BLUE);}}
         }
         m.lastPlayer=now;

@@ -57,6 +57,7 @@ final class GundamMeleeCombat implements Listener {
     private final Map<UUID, Transition> transitions = new HashMap<>();
     private final Map<UUID, Long> toggleCooldowns = new HashMap<>();
     private final Map<UUID, Long> saberHitCooldowns = new HashMap<>();
+    private final Map<UUID, Long> hawkHitCooldowns = new HashMap<>();
 
     GundamMeleeCombat(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -77,7 +78,7 @@ final class GundamMeleeCombat implements Listener {
         for (Player player : Bukkit.getOnlinePlayers()) resetSabers(player.getInventory());
         transitions.clear();
         toggleCooldowns.clear();
-        saberHitCooldowns.clear();
+        saberHitCooldowns.clear();hawkHitCooldowns.clear();
     }
 
     private long now() { return Bukkit.getCurrentTick(); }
@@ -292,7 +293,7 @@ final class GundamMeleeCombat implements Listener {
             }
         }
         toggleCooldowns.entrySet().removeIf(e -> e.getValue() <= time);
-        saberHitCooldowns.entrySet().removeIf(e -> e.getValue() <= time);
+        saberHitCooldowns.entrySet().removeIf(e -> e.getValue() <= time);hawkHitCooldowns.entrySet().removeIf(e -> e.getValue() <= time);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -304,6 +305,11 @@ final class GundamMeleeCombat implements Listener {
         if ((saber(item) || hawk(item)) && event.getCause() == EntityDamageEvent.DamageCause.ENTITY_SWEEP_ATTACK) {
             event.setCancelled(true);
             return;
+        }
+        if (saber(item)||hawk(item)) {
+            String type=saber(item)?"beam-saber":"heat-hawk";
+            double reach=plugin.getConfig().getDouble(type+".melee-range",3.0);
+            if(event.getEntity().getBoundingBox().getCenter().distanceSquared(player.getEyeLocation().toVector())>reach*reach){event.setCancelled(true);return;}
         }
         if (saber(item)) {
             // A handle, partially growing blade, or retracting blade cannot hurt anything.
@@ -329,6 +335,8 @@ final class GundamMeleeCombat implements Listener {
                 event.setCancelled(true);
                 return;
             }
+            long t=now();if(t<hawkHitCooldowns.getOrDefault(player.getUniqueId(),0L)){event.setCancelled(true);return;}
+            hawkHitCooldowns.put(player.getUniqueId(),t+ticks("heat-hawk.hit-cooldown-ticks",1));
             boolean on = heated(item);
             event.setDamage(damage(on ? "heat-hawk.hot-damage" : "heat-hawk.damage",
                     on ? 8.0 : 5.0));

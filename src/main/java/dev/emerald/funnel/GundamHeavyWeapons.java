@@ -436,7 +436,7 @@ final class GundamHeavyWeapons implements Listener {
         if(ATOMIC.equals(kind))return ticks("atomic.charge-ticks",55,10,160);
         // Migrate the old shipped 75-tick default even on existing servers.
         int configured=plugin.getConfig().getInt("heavy-weapons.satellite.charge-ticks",240);
-        return configured==75?240:Math.max(100,Math.min(1200,configured));
+        return Math.max(1,Math.min(12000,configured));
     }
 
     private void begin(Player p,String kind) {
@@ -479,8 +479,8 @@ final class GundamHeavyWeapons implements Listener {
             if(!c.state.ready()){
                 charging.remove(id);
                 cd.put(id,now+(ATOMIC.equals(kind)
-                    ?ticks("atomic.cooldown-ticks",600,40,2400)
-                    :ticks("satellite.cooldown-ticks",360,40,2400)));
+                    ?ticks("atomic.cooldown-ticks",600,1,12000)
+                    :ticks("satellite.cooldown-ticks",360,1,12000)));
                 WeaponCooldowns.show(p,kind,cd.get(id)-now);
             }
             return;
@@ -590,7 +590,7 @@ final class GundamHeavyWeapons implements Listener {
 
     private void launchAtomic(Player p) {
         World w=p.getWorld();
-        Location destination=shotAim(p,number("atomic.range",48,8,80));
+        Location destination=shotAim(p,number("atomic.range",48,.1,256));
         Location eye=p.getEyeLocation();
         Vector view=eye.getDirection().normalize();
         Vector right=new Vector(view.getZ(),0,-view.getX());
@@ -628,7 +628,7 @@ final class GundamHeavyWeapons implements Listener {
 
     private void atomicBlast(Player shooter,Location origin) {
         World w=origin.getWorld();
-        double radius=number("atomic.radius",7.0,1.0,12.0);
+        double radius=number("atomic.radius",7.0,.1,64);
         double baseDamage=weaponDamage("atomic.damage",1.5);
         w.playSound(origin,Sound.ENTITY_GENERIC_EXPLODE,3f,.52f);
         w.playSound(origin,Sound.BLOCK_BEACON_DEACTIVATE,2.6f,.5f);
@@ -695,7 +695,7 @@ final class GundamHeavyWeapons implements Listener {
         long now=Bukkit.getCurrentTick();
         UUID owner=p.getUniqueId();
         if(now<cooldownsMacePile.getOrDefault(owner,0L))return;
-        int cooldown=ticks("mace.pile-cooldown-ticks",165,20,600);
+        int cooldown=ticks("mace.pile-cooldown-ticks",165,1,12000);
         cooldownsMacePile.put(owner,now+cooldown);
         WeaponCooldowns.show(p,"mace",cooldown);
         String serial=weaponSerial(p);
@@ -718,7 +718,7 @@ final class GundamHeavyWeapons implements Listener {
             }
             Location eye=shooter.getEyeLocation();
             Vector ray=eye.getDirection().normalize();
-            double reach=number("mace.pile-range",4.5,2,8);
+            double reach=number("mace.pile-range",4.5,.1,64);
             RayTraceResult wall=world.rayTraceBlocks(eye,ray,reach,
                 FluidCollisionMode.NEVER,true);
             double unobstructed=wall==null?reach:Math.min(reach,
@@ -770,13 +770,13 @@ final class GundamHeavyWeapons implements Listener {
         long now=Bukkit.getCurrentTick();
         UUID id=p.getUniqueId();
         if(now<cooldownsMaceSlam.getOrDefault(id,0L))return;
-        cooldownsMaceSlam.put(id,now+ticks("mace.slam-cooldown-ticks",110,15,400));
+        cooldownsMaceSlam.put(id,now+ticks("mace.slam-cooldown-ticks",110,1,12000));
         WeaponCooldowns.show(p,"mace",cooldownsMaceSlam.get(id)-now);
         Vector horizontal=front(p.getLocation());
         Location center=p.getLocation().add(horizontal.multiply(1.8));
         center.setY(Math.max(center.getY(),p.getLocation().getY())+.2);
         World w=p.getWorld();
-        double radius=number("mace.slam-radius",4.0,1,8);
+        double radius=number("mace.slam-radius",4.0,.1,64);
         double damage=weaponDamage("mace.slam-damage",1.5);
         w.playSound(center,Sound.ENTITY_IRON_GOLEM_ATTACK,1.4f,.60f);
         w.playSound(center,Sound.ENTITY_GENERIC_EXPLODE,.75f,.91f);
@@ -818,7 +818,7 @@ final class GundamHeavyWeapons implements Listener {
         if(now<cooldownsMaceHit.getOrDefault(id,0L)){
             event.setCancelled(true);return;
         }
-        cooldownsMaceHit.put(id,now+ticks("mace.hit-cooldown-ticks",11,2,40));
+        cooldownsMaceHit.put(id,now+ticks("mace.hit-cooldown-ticks",11,1,12000));
         event.setDamage(weaponDamage("mace.hit-damage",1.5));
         if(event.getEntity() instanceof LivingEntity target){
             Vector dir=target.getLocation().toVector().subtract(p.getLocation().toVector());
@@ -843,7 +843,7 @@ final class GundamHeavyWeapons implements Listener {
         Visuals v=visuals.get(p.getUniqueId());
         if(v==null||!v.opened||v.progress<.95||v.barrels.size()!=2)return;
         World w=p.getWorld();
-        double range=number("satellite.range",56,8,90);
+        double range=number("satellite.range",56,.1,256);
         Location aimed=shotAim(p,range);
         double perBeam=weaponDamage("satellite.beam-damage",3.0);
         Map<UUID,LivingEntity> hit=new HashMap<>();
