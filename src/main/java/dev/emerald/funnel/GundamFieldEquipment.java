@@ -118,7 +118,7 @@ final class GundamFieldEquipment implements Listener {
     private final Set<UUID> brandPunchDamage = new HashSet<>();
     private final Map<UUID, State> states = new HashMap<>();
     private final Map<UUID, EnumMap<Kind, Long>> cooldowns = new HashMap<>();
-    private final Map<UUID, Long> secondaryCooldowns = new HashMap<>();
+    private final Map<UUID, EnumMap<Kind, Long>> secondaryCooldowns = new HashMap<>();
     private BukkitTask task;
 
     GundamFieldEquipment(JavaPlugin plugin) {
@@ -239,7 +239,7 @@ final class GundamFieldEquipment implements Listener {
         event.setCancelled(true);
         State state = state(player, kind);
         long now = Bukkit.getCurrentTick();
-        if (now - state.lastInput < 5) return;
+        if (now - state.lastInput < (kind.mount()!=null?mountTicks("common.input-debounce-ticks",5,0,1200):5)) return;
         state.lastInput = now;
         if (kind.mount() != null) {
             mounts.toggle(player, kind.mount());
@@ -261,7 +261,7 @@ final class GundamFieldEquipment implements Listener {
         event.setUseItemInHand(Event.Result.DENY);
         State state = state(player, kind);
         long now = Bukkit.getCurrentTick();
-        if (now - state.lastInput < 5) return;
+        if (now - state.lastInput < (kind.mount()!=null?mountTicks("common.input-debounce-ticks",5,0,1200):5)) return;
         state.lastInput = now;
         switch (kind) {
             case BASE_JABBER -> mounts.board(player, kind.mount());
@@ -367,29 +367,41 @@ final class GundamFieldEquipment implements Listener {
         fireMountedSecondary(player, kind, Bukkit.getCurrentTick());
     }
 
+    private double mountNumber(String key,double fallback,double min,double max){
+        double value=plugin.getConfig().getDouble("hover-mounts."+key,fallback);
+        return Double.isFinite(value)?Math.clamp(value,min,max):fallback;
+    }
+    private int mountTicks(String key,int fallback,int min,int max){
+        return Math.clamp(plugin.getConfig().getInt("hover-mounts."+key,fallback),min,max);
+    }
+    private double mountDamage(String key,double fallback){
+        return DamageSettings.read(plugin.getConfig(),"hover-mounts."+key,fallback);
+    }
     private void fireMountedPrimary(Player player, Kind kind, long now) {
-        if (mounts.ramming(player) || !cooldown(player, kind, now, kind == Kind.DENDROBIUM ? 58 : 19)) return;
+        if (mounts.ramming(player) || !cooldown(player, kind, now, kind == Kind.DENDROBIUM ? mountTicks("dendrobium.cannon-cooldown-ticks",58,1,120000) : mountTicks("waverider.rifle-cooldown-ticks",19,1,120000))) return;
         if (kind == Kind.DENDROBIUM) {
             fireDendrobium(player);
         } else {
             fireMountedShot(player, mounts.weaponPort(player, 4.19, 17.49, 28.69),
-                    36, 4, Color.fromRGB(255, 117, 191), true);
+                    mountNumber("waverider.rifle-range",36,0.1,256), mountDamage("waverider.rifle-damage",4), Color.fromRGB(255, 117, 191), true, mountNumber("waverider.rifle-hit-radius",0.22,0.01,8));
         }
     }
 
     private void fireMountedSecondary(Player player, Kind kind, long now) {
         if (mounts.ramming(player)) return;
-        if (secondaryCooldowns.getOrDefault(player.getUniqueId(), 0L) > now) return;
+        var secondary=secondaryCooldowns.computeIfAbsent(player.getUniqueId(),id->new EnumMap<>(Kind.class));
+        if (secondary.getOrDefault(kind,0L)>now)return;
         boolean salvo = kind == Kind.DENDROBIUM;
-        int ticks = salvo ? 65 : 10;
-        secondaryCooldowns.put(player.getUniqueId(), now + ticks);
+        int ticks = salvo ? mountTicks("dendrobium.missile-cooldown-ticks",65,1,120000) : mountTicks("waverider.vulcan-cooldown-ticks",10,1,120000);
+        secondary.put(kind,now+ticks);
         showCooldown(player, kind, ticks);
         if (salvo) {
             fireSalvo(player);
         } else {
-            for (double x : new double[]{4.2, 11.8})
-                fireMountedShot(player, mounts.weaponPort(player, x, 11.63, 15.44),
-                        18, 1.6, Color.fromRGB(255, 210, 90), false);
+            double[] ports={4.2,11.8};
+            for (int i=0;i<mountTicks("waverider.vulcan-shots",2,1,32);i++)
+                fireMountedShot(player, mounts.weaponPort(player, ports[i%ports.length], 11.63, 15.44),
+                        mountNumber("waverider.vulcan-range",18,0.1,256), mountDamage("waverider.vulcan-damage",1.6), Color.fromRGB(255, 210, 90), false, mountNumber("waverider.vulcan-hit-radius",0.22,0.01,8));
         }
     }
 
@@ -449,7 +461,8 @@ final class GundamFieldEquipment implements Listener {
 
     private void tick() {
         long now = Bukkit.getCurrentTick();
-        secondaryCooldowns.values().removeIf(until -> until <= now);
+        secondaryCooldowns.values().forEach(times->times.values().removeIf(until->until<=now));
+        secondaryCooldowns.values().removeIf(Map::isEmpty);
         cooldowns.values().forEach(times -> times.values().removeIf(until -> until <= now));
         cooldowns.values().removeIf(Map::isEmpty);
         for (var it = states.entrySet().iterator(); it.hasNext();) {
@@ -574,53 +587,55 @@ final class GundamFieldEquipment implements Listener {
     }
 
     private void fireDendrobium(Player player) {
-        fireMountedShot(player, mounts.cannonMuzzle(player), 42, 6, Color.fromRGB(244, 156, 255), true);
+        fireMountedShot(player, mounts.cannonMuzzle(player), mountNumber("dendrobium.cannon-range",42,0.1,256), mountDamage("dendrobium.cannon-damage",6), Color.fromRGB(244, 156, 255), true, mountNumber("dendrobium.cannon-hit-radius",0.22,0.01,8));
     }
 
     private Vector mountedAim(Player player, double range) {
         Location eye = player.getEyeLocation();
-        var sight = trace(player, range, .22, entity -> shotTarget(player, entity));
+        var sight = trace(player, range, mountNumber("common.aim-hit-radius",0.22,0.01,8), entity -> shotTarget(player, entity));
         return sight == null ? eye.toVector().add(eye.getDirection().multiply(range)) : sight.getHitPosition();
     }
 
-    private void fireMountedShot(Player player, Location muzzle, double range, double damage, Color color, boolean energy) {
+    private void fireMountedShot(Player player, Location muzzle, double range, double damage, Color color, boolean energy, double hitRadius) {
         Vector direction = mountedAim(player, range).subtract(muzzle.toVector());
         if (direction.lengthSquared() < .01) direction = player.getEyeLocation().getDirection();
-        shoot(player, muzzle, direction.normalize(), range, damage, color, energy);
+        shoot(player, muzzle, direction.normalize(), range, damage, color, energy,hitRadius);
     }
 
     private void fireSalvo(Player player) {
-        final double range = 28;
+        final double range = mountNumber("dendrobium.missile-range",28,0.1,256);
         Vector aim = mountedAim(player, range);
         Vector spread = player.getEyeLocation().getDirection().crossProduct(new Vector(0, 1, 0));
-        for (double x : new double[]{-6.35, -1.68, 17.68, 22.35}) {
+        double[] ports={-6.35,-1.68,17.68,22.35};
+        for(int i=0;i<mountTicks("dendrobium.missile-shots",4,1,64);i++){
+            double x=ports[i%ports.length];
             Location port = mounts.weaponPort(player, x, 20.5, 14.25);
-            Vector line = aim.clone().add(spread.clone().multiply((x - 8) * .085)).subtract(port.toVector());
+            Vector line = aim.clone().add(spread.clone().multiply((x - 8) * mountNumber("dendrobium.missile-spread",0.085,0,2))).subtract(port.toVector());
             if (line.lengthSquared() < .01) continue;
             Vector direction = line.clone().normalize();
-            double reach = Math.min(line.length() + .25, range);
+            double reach = Math.min(line.length() + mountNumber("dendrobium.missile-aim-margin",0.25,0,8), range);
             var hit = player.getWorld().rayTrace(port, direction, reach, FluidCollisionMode.NEVER,
-                    true, .32, entity -> shotTarget(player, entity));
+                    true, mountNumber("dendrobium.missile-hit-radius",0.32,0.01,8), entity -> shotTarget(player, entity));
             Vector impact = hit == null ? port.toVector().add(direction.clone().multiply(reach)) : hit.getHitPosition();
             double length = impact.distance(port.toVector());
             for (double step = .4; step < length; step += .65)
                 port.getWorld().spawnParticle(Particle.CLOUD,
                         port.clone().add(direction.clone().multiply(step)), 1, .06, .06, .06, .01);
             port.getWorld().spawnParticle(Particle.EXPLOSION, impact.toLocation(port.getWorld()), 1);
-            if (hit != null && hit.getHitEntity() instanceof LivingEntity target) target.damage(4, player);
+            if (hit != null && hit.getHitEntity() instanceof LivingEntity target) target.damage(mountDamage("dendrobium.missile-damage",4), player);
         }
         player.getWorld().playSound(player.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, .9f, .8f);
     }
 
     private void shoot(Player player, double range, double damage, Color color, boolean energyBeam) {
         Location eye = player.getEyeLocation();
-        shoot(player, eye, eye.getDirection(), range, damage, color, energyBeam);
+        shoot(player, eye, eye.getDirection(), range, damage, color, energyBeam,.22);
     }
 
     private void shoot(Player player, Location origin, Vector direction, double range,
-                       double damage, Color color, boolean energyBeam) {
+                       double damage, Color color, boolean energyBeam, double hitRadius) {
         var hit = player.getWorld().rayTrace(origin, direction, range, FluidCollisionMode.NEVER,
-                true, .22, entity -> shotTarget(player, entity));
+                true, hitRadius, entity -> shotTarget(player, entity));
         double length = hit == null ? range : hit.getHitPosition().distance(origin.toVector());
         var dust = new Particle.DustOptions(color, range > 10 ? 1.2f : 1.7f);
         for (double x = .35; x <= length; x += .55)

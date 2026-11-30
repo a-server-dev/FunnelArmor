@@ -511,6 +511,19 @@ hover-mounts:
     clearance-half-width: 0.27
     # 通行判定高さ
     clearance-height: 2.55
+    # 乗り物射撃照準判定半径
+    aim-hit-radius: 0.22
+    # 乗り物の操作連打防止（tick）
+    input-debounce-ticks: 5
+    # 足元探索追加深さ
+    support-search-margin: 0.1
+    # 浮遊上下動速度
+    hover-bob-speed: 0.22
+    # 浮遊上下動振幅
+    hover-bob-amplitude: 0.045
+    # 停止扱いの速度
+    stop-speed: 0.01
+
   # ウェイブライダー
   waverider:
     # 搭乗者透明化更新時間（tick）
@@ -559,6 +572,25 @@ hover-mounts:
     ram-damage: 12
     # 自爆ダメージが0になる距離
     ram-falloff-distance: 4
+    # ビームライフルCT（tick）
+    rifle-cooldown-ticks: 19
+    # ビームライフル射程
+    rifle-range: 36
+    # ビームライフルダメージ（HP）
+    rifle-damage: 4
+    # ライフル当たり判定半径
+    rifle-hit-radius: 0.22
+    # バルカンCT（tick）
+    vulcan-cooldown-ticks: 10
+    # バルカン一斉発射数（砲口を順番に使用）
+    vulcan-shots: 2
+    # バルカン射程
+    vulcan-range: 18
+    # バルカン1発ダメージ（HP）
+    vulcan-damage: 1.6
+    # バルカン当たり判定半径
+    vulcan-hit-radius: 0.22
+
   # デンドロビウム
   dendrobium:
     # 移動速度（ブロック/tick）
@@ -573,6 +605,29 @@ hover-mounts:
     model-scale: 2.7
     # 機体モデル縦倍率
     model-height-scale: 2.35
+    # メガビーム砲CT（tick）
+    cannon-cooldown-ticks: 58
+    # ミサイルCT（tick）
+    missile-cooldown-ticks: 65
+    # メガビーム砲射程
+    cannon-range: 42
+    # メガビーム砲ダメージ（HP）
+    cannon-damage: 6
+    # メガビーム砲当たり判定半径
+    cannon-hit-radius: 0.22
+    # ミサイル射程
+    missile-range: 28
+    # ミサイル一斉発射数（砲口を順番に使用）
+    missile-shots: 4
+    # ミサイル拡散係数
+    missile-spread: 0.085
+    # ミサイル照準余裕距離
+    missile-aim-margin: 0.25
+    # ミサイル当たり判定半径
+    missile-hit-radius: 0.32
+    # ミサイル1発ダメージ（HP）
+    missile-damage: 4
+
   # ベースジャバー
   basejabber:
     # 移動速度（ブロック/tick）
@@ -587,3 +642,7 @@ hover-mounts:
     model-scale: 2.12
     # 機体モデル縦倍率
     model-height-scale: 1.78
+    # 展開時間（0で無制限）
+    deployment-ticks: 0
+    # 収納後CT（秒）
+    storage-cooldown-seconds: 0
