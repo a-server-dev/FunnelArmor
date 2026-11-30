@@ -2,6 +2,8 @@ package dev.emerald.funnel;
 
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Map;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
@@ -26,6 +28,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent.DamageCause;
 import org.bukkit.event.entity.EntityDismountEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
@@ -39,6 +42,7 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.MainHand;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -59,7 +63,8 @@ final class GundamFieldEquipment implements Listener {
                 "§b右クリック: 操縦席へ搭乗 / 後部を右クリック: 同乗",
                 "§7操縦者はWASDで地上移動 / 後席は手持ち装備を使用"),
         CROSSBONE("crossbone", "§fクロスボーンX1 ブランド・マーカー", "§eF: 正面ガード",
-                "§bガード中に右クリック: 踏み込み突き"),
+                "§b左クリック: 左腕で殴る / 右クリック: 右腕で殴る",
+                "§dガード中に右クリック: 右腕で踏み込み突き"),
         SNIPER("sniper", "§aデュナメス GNスナイパーライフル", "§eしゃがんで照準を維持: 狙撃姿勢",
                 "§b右クリック: 射撃 / 照準安定時は威力強化"),
         GODFINGER("godfinger", "§6ゴッドガンダム ゴッドフィンガー", "§e右クリック: 短く踏み込みモブをつかむ",
@@ -93,6 +98,7 @@ final class GundamFieldEquipment implements Listener {
         final Kind kind;
         final UUID world;
         long guardUntil, lastInput = -10, grabbedUntil, dashUntil;
+        long nextLeftPunch, nextRightPunch;
         Vector aim;
         Location aimOrigin;
         int steadyTicks;
@@ -108,6 +114,7 @@ final class GundamFieldEquipment implements Listener {
     private final NamespacedKey itemKey;
     private final GroundHoverMounts mounts;
     private final EquipmentOffhand brandOffhand;
+    private final Set<UUID> brandPunchDamage = new HashSet<>();
     private final Map<UUID, State> states = new HashMap<>();
     private final Map<UUID, EnumMap<Kind, Long>> cooldowns = new HashMap<>();
     private final Map<UUID, Long> secondaryCooldowns = new HashMap<>();
@@ -258,12 +265,7 @@ final class GundamFieldEquipment implements Listener {
                 shoot(player, scoped ? 58 : 30, scoped ? 7 : 2.5, Color.fromRGB(106, 242, 141), true);
                 state.steadyTicks = 0;
             }
-            case CROSSBONE -> {
-                if (state.guardUntil <= now) return;
-                state.guardUntil = 0;
-                step(player, .58);
-                shoot(player, 3.8, 4, Color.fromRGB(255, 132, 216), false);
-            }
+            case CROSSBONE -> brandPunch(player, false, now);
             case GODFINGER -> {
                 if (state.grabbed != null) {
                     if (validGrab(player, state.grabbed)) {
@@ -282,6 +284,62 @@ final class GundamFieldEquipment implements Listener {
             }
             default -> { }
         }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBrandSwing(PlayerAnimationEvent event) {
+        Player player = event.getPlayer();
+        if (event.getAnimationType() != PlayerAnimationType.ARM_SWING || !usable(player)
+                || held(player) != Kind.CROSSBONE) return;
+        event.setCancelled(true);
+        brandPunch(player, true, Bukkit.getCurrentTick());
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBrandVanillaHit(EntityDamageByEntityEvent event) {
+        if (event.getCause() == DamageCause.ENTITY_ATTACK && event.getDamager() instanceof Player player
+                && held(player) == Kind.CROSSBONE && !brandPunchDamage.contains(player.getUniqueId()))
+            event.setCancelled(true);
+    }
+
+    private void brandPunch(Player player, boolean left, long now) {
+        State state = state(player, Kind.CROSSBONE);
+        if (now < (left ? state.nextLeftPunch : state.nextRightPunch)) return;
+        if (!brandOffhand.equipped(player) && !brandOffhand.equip(player)) return;
+        if (left) state.nextLeftPunch = now + 9;
+        else state.nextRightPunch = now + 9;
+
+        boolean lunge = !left && state.guardUntil > now;
+        if (lunge) {
+            state.guardUntil = 0;
+            step(player, .58);
+        }
+        if (left == (player.getMainHand() == MainHand.LEFT)) player.swingMainHand();
+        else player.swingOffHand();
+
+        Location eye = player.getEyeLocation();
+        Vector direction = eye.getDirection();
+        double yaw = Math.toRadians(eye.getYaw());
+        Vector arm = new Vector(Math.cos(yaw), 0, Math.sin(yaw)).multiply(left ? -.38 : .38);
+        Location origin = eye.clone().add(arm).subtract(0, .47, 0);
+        double range = lunge ? 3.8 : 2.65;
+        var hit = player.getWorld().rayTrace(origin, direction, range, FluidCollisionMode.NEVER,
+                true, .34, entity -> shotTarget(player, entity));
+        double distance = hit == null ? range : hit.getHitPosition().distance(origin.toVector());
+        var dust = new Particle.DustOptions(Color.fromRGB(255, 120, 191), 1.1f);
+        for (double x = .24; x < distance; x += .23)
+            player.getWorld().spawnParticle(Particle.DUST, origin.clone().add(direction.clone().multiply(x)),
+                    1, .04, .04, .04, 0, dust);
+        if (hit != null && hit.getHitEntity() instanceof LivingEntity target) {
+            UUID id = player.getUniqueId();
+            brandPunchDamage.add(id);
+            try {
+                target.damage(lunge ? 4 : 2.5, player);
+            } finally {
+                brandPunchDamage.remove(id);
+            }
+        }
+        player.getWorld().playSound(origin, Sound.ENTITY_PLAYER_ATTACK_SWEEP, .7f, left ? 1.25f : 1.1f);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -306,8 +364,14 @@ final class GundamFieldEquipment implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onRearSeat(PlayerInteractEntityEvent event) {
-        if (event.getHand() == EquipmentSlot.HAND && usable(event.getPlayer())
-                && mounts.boardRear(event.getPlayer(), event.getRightClicked())) event.setCancelled(true);
+        Player player = event.getPlayer();
+        if (event.getHand() != EquipmentSlot.HAND || !usable(player)) return;
+        if (mounts.boardRear(player, event.getRightClicked())) {
+            event.setCancelled(true);
+        } else if (held(player) == Kind.CROSSBONE) {
+            event.setCancelled(true);
+            brandPunch(player, false, Bukkit.getCurrentTick());
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
