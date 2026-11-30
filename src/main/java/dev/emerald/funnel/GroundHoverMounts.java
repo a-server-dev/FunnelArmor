@@ -55,21 +55,6 @@ final class GroundHoverMounts {
         }
     }
 
-    private static final int DESCENT_TICKS = 20;
-    private static final int DEPLOYMENT_TICKS = 60 * 20;
-    private static final double STORAGE_DISTANCE_SQUARED = 10 * 10;
-    private static final long STORAGE_COOLDOWN_MILLIS = 10_000;
-    private static final double REAR_OFFSET = 1.15;
-    private static final double STEP_LIMIT = 2.0;
-    private static final double STEP_PROBE = 1.05;
-    private static final int STEP_SAMPLES = 9;
-    private static final double GROUND_GAP = .012;
-    private static final double FLOOR_EPSILON = .035;
-    private static final double BOARDING_REACH_SQUARED = 5.5 * 5.5;
-    private static final int RIDER_CONCEALMENT_TICKS = 5;
-    private static final int RAM_TICKS = 5 * 20;
-    private static final double RAM_STEP = .24;
-    private static final long RAM_LOCKOUT_MILLIS = 60_000;
     private final JavaPlugin plugin;
     private final NamespacedKey marker;
     private final NamespacedKey ramLockout;
@@ -115,6 +100,14 @@ final class GroundHoverMounts {
         }
     }
 
+    private double number(String key,double fallback,double min,double max) {
+        double v=plugin.getConfig().getDouble("hover-mounts."+key,fallback);
+        return Double.isFinite(v)?Math.clamp(v,min,max):fallback;
+    }
+    private int integer(String key,int fallback,int min,int max) {
+        return Math.clamp(plugin.getConfig().getInt("hover-mounts."+key,fallback),min,max);
+    }
+
     void toggle(Player player, Kind kind) {
         UUID owner = player.getUniqueId();
         Ride active = rides.get(owner);
@@ -125,15 +118,15 @@ final class GroundHoverMounts {
         if (boardingLocked(player, kind)) return;
         if (player.isInsideVehicle() || !player.isOnGround()) return;
         Location origin = player.getLocation();
-        Location ahead = origin.clone().add(forward(origin.getYaw()).multiply(kind.approach));
-        Location ground = surface(ahead, 1.2, 2.3);
+        Location ahead = origin.clone().add(forward(origin.getYaw()).multiply(number(kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".summon-distance",kind.approach,0.1,32)));
+        Location ground = surface(ahead, number("common.summon-search-above",1.2,0,256), number("common.summon-search-depth",2.3,0,256));
         if (ground == null || !clearance(ground)
-                || origin.getWorld().rayTraceBlocks(origin.clone().add(0, .8, 0),
-                        forward(origin.getYaw()), kind.approach, FluidCollisionMode.ALWAYS, true) != null) return;
+                || origin.getWorld().rayTraceBlocks(origin.clone().add(0, number("common.summon-ray-height",0.8,0,256), 0),
+                        forward(origin.getYaw()), number(kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".summon-distance",kind.approach,0.1,32), FluidCollisionMode.ALWAYS, true) != null) return;
 
         ground.setYaw(origin.getYaw());
         ground.setPitch(0);
-        ArmorStand seat = spawnSeat(ground.clone().add(0, kind.seatHeight, 0));
+        ArmorStand seat = spawnSeat(ground.clone().add(0, number(kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".seat-height",kind.seatHeight,0,4), 0));
         ArmorStand rear = null;
         Interaction rearBoarding = null;
         ItemDisplay hull = null;
@@ -150,8 +143,8 @@ final class GroundHoverMounts {
                 }
                 rear = spawnSeat(rearGround);
                 rearBoarding = ground.getWorld().spawn(rearGround, Interaction.class, d -> {
-                    d.setInteractionWidth(.9f);
-                    d.setInteractionHeight(.72f);
+                    d.setInteractionWidth((float)number("common.rear-interaction-width",0.9,0.1,8));
+                    d.setInteractionHeight((float)number("common.rear-interaction-height",0.72,0.1,8));
                     d.setPersistent(false);
                     d.getPersistentDataContainer().set(marker, PersistentDataType.BYTE, (byte) 1);
                 });
@@ -160,7 +153,7 @@ final class GroundHoverMounts {
             var meta = item.getItemMeta();
             meta.setItemModel(new NamespacedKey("funnel", kind.model));
             item.setItemMeta(meta);
-            hull = ground.getWorld().spawn(ground.clone().add(0, kind.hoverHeight + 3.8, 0), ItemDisplay.class, display -> {
+            hull = ground.getWorld().spawn(ground.clone().add(0, number(kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".hover-height",kind.hoverHeight,0,8) + number("common.descent-height",3.8,0,256), 0), ItemDisplay.class, display -> {
                 display.setItemStack(item);
                 display.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
                 display.setTeleportDuration(2);
@@ -188,7 +181,7 @@ final class GroundHoverMounts {
             stand.setCanTick(true);
             // Native velocity needs travel enabled even though there is no vertical gravity.
             stand.getAttribute(Attribute.GRAVITY).setBaseValue(0);
-            stand.getAttribute(Attribute.SCALE).setBaseValue(.62);
+            stand.getAttribute(Attribute.SCALE).setBaseValue(number("common.seat-scale",0.62,0.1,4));
             stand.getPersistentDataContainer().set(marker, PersistentDataType.BYTE, (byte) 1);
         });
     }
@@ -198,7 +191,7 @@ final class GroundHoverMounts {
             if (!clicked.equals(ride.rearBoarding) && !clicked.equals(ride.rear)) continue;
             if (ride.ridden && !player.isInsideVehicle() && ride.rear.getPassengers().isEmpty()
                     && ride.rear.getWorld() == player.getWorld()
-                    && player.getLocation().distanceSquared(ride.rear.getLocation()) <= 12.25)
+                    && player.getLocation().distanceSquared(ride.rear.getLocation()) <= Math.pow(number("common.rear-boarding-reach",3.5,0.1,256),2))
                 ride.rear.addPassenger(player);
             return true;
         }
@@ -222,13 +215,13 @@ final class GroundHoverMounts {
         return hullPoint(rides.get(player.getUniqueId()), x, y, z);
     }
 
-    private static Location hullPoint(Ride ride, double x, double y, double z) {
+    private Location hullPoint(Ride ride, double x, double y, double z) {
         Vector ahead = forward(ride.yaw);
         Vector side = new Vector(ahead.getZ(), 0, -ahead.getX());
         return ride.hull.getLocation()
-                .add(ahead.multiply((z - 8) / 16 * ride.kind.scale))
-                .add(side.multiply((x - 8) / 16 * ride.kind.scale))
-                .add(0, (y - 8) / 16 * ride.kind.heightScale, 0);
+                .add(ahead.multiply((z - 8) / 16 * (float)number(ride.kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".model-scale",ride.kind.scale,0.1,8)))
+                .add(side.multiply((x - 8) / 16 * (float)number(ride.kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".model-scale",ride.kind.scale,0.1,8)))
+                .add(0, (y - 8) / 16 * (float)number(ride.kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".model-height-scale",ride.kind.heightScale,0.1,8), 0);
     }
 
     boolean driving(Player player, Kind kind) {
@@ -239,9 +232,9 @@ final class GroundHoverMounts {
     void board(Player player, Kind kind) {
         Ride ride = rides.get(player.getUniqueId());
         if (ride == null || ride.kind != kind || ride.ridden || player.isInsideVehicle() || !ride.seat.isValid()
-                || Bukkit.getCurrentTick() - ride.summoned < DESCENT_TICKS
+                || Bukkit.getCurrentTick() - ride.summoned < integer("common.descent-ticks",20,1,120000)
                 || player.getWorld() != ride.seat.getWorld()
-                || player.getLocation().distanceSquared(ride.seat.getLocation()) > BOARDING_REACH_SQUARED
+                || player.getLocation().distanceSquared(ride.seat.getLocation()) > Math.pow(number("common.boarding-reach",5.5,0.1,256),2)
                 || !player.hasLineOfSight(ride.seat) || !clearance(ride.seat.getLocation())) return;
         if (boardingLocked(player, kind)) return;
         ride.ridden = ride.seat.addPassenger(player);
@@ -300,26 +293,26 @@ final class GroundHoverMounts {
         Ride ride = rides.get(player.getUniqueId());
         if (ride == null || ride.kind != Kind.WAVERIDER || !driving(player, Kind.WAVERIDER) || ride.ramTicks > 0) return;
         ride.yaw = player.getLocation().getYaw();
-        ride.ramTicks = RAM_TICKS;
-        startCooldown(player, Kind.WAVERIDER, RAM_LOCKOUT_MILLIS);
+        ride.ramTicks = integer("waverider.ram-ticks",100,1,120000);
+        startCooldown(player, Kind.WAVERIDER, (long)(number("waverider.ram-lockout-seconds",60,0,86400)*1000));
         player.getWorld().playSound(player.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 1f, 1.4f);
     }
 
     @SuppressWarnings("removal")
     private boolean advanceRam(Player player, Ride ride, Location center) {
-        Vector step = forward(ride.yaw).multiply(RAM_STEP);
+        Vector step = forward(ride.yaw).multiply(number("waverider.ram-step",0.24,0.01,4));
         Location next = center;
         boolean impact = false;
-        for (int i = 0; i < 4; i++) {
-            Location candidate = surface(next.clone().add(step), .61, 1.17);
+        for (int i = 0; i < integer("waverider.ram-substeps",4,1,32); i++) {
+            Location candidate = surface(next.clone().add(step), number("waverider.ram-search-above",0.61,0.01,8), number("waverider.ram-search-depth",1.17,0.01,16));
             if (candidate == null || !clearance(candidate)) {
                 impact = true;
                 break;
             }
             next = candidate;
-            Location nose = next.clone().add(forward(ride.yaw).multiply(2.65)).add(0, .58, 0);
+            Location nose = next.clone().add(forward(ride.yaw).multiply(number("waverider.ram-nose-distance",2.65,0,256))).add(0, number("waverider.ram-nose-height",0.58,0,256), 0);
             if (!nose.isChunkLoaded() || !nose.getBlock().isPassable()
-                    || !nose.getWorld().getNearbyEntities(nose, .56, .57, .56,
+                    || !nose.getWorld().getNearbyEntities(nose, number("waverider.ram-hit-radius",0.56,0.01,8), number("waverider.ram-hit-height",0.57,0.01,8), number("waverider.ram-hit-radius",.56,.01,8),
                             entity -> ramTarget(player, entity)).isEmpty()) {
                 impact = true;
                 break;
@@ -328,7 +321,7 @@ final class GroundHoverMounts {
         next.setYaw(ride.yaw);
         if (next != center && !moveSeat(ride, next)) return true;
         ride.seat.setVelocity(new Vector());
-        Location hull = next.clone().add(0, ride.kind.hoverHeight, 0);
+        Location hull = next.clone().add(0, number(ride.kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".hover-height",ride.kind.hoverHeight,0,8), 0);
         hull.setYaw(ride.yaw);
         hull.setPitch(0);
         ride.hull.teleport(hull);
@@ -347,9 +340,9 @@ final class GroundHoverMounts {
     private void detonateRam(Ride ride) {
         Player player = ride.pilot;
         if (player == null || player.isDead()) return;
-        startCooldown(player, Kind.WAVERIDER, RAM_LOCKOUT_MILLIS);
-        player.setHealth(Math.min(player.getHealth(), 1));
-        player.addPotionEffect(new PotionEffect(PotionEffectType.NAUSEA, 200, 0));
+        startCooldown(player, Kind.WAVERIDER, (long)(number("waverider.ram-lockout-seconds",60,0,86400)*1000));
+        player.setHealth(Math.min(player.getHealth(), number("waverider.ram-remaining-hp",1,0,2048)));
+        player.addPotionEffect(new PotionEffect(PotionEffectType.NAUSEA, integer("waverider.ram-nausea-ticks",200,0,120000), integer("waverider.ram-nausea-amplifier",0,0,255)));
 
         Location blast = hullPoint(ride, 8, 10, 30);
         var world = blast.getWorld();
@@ -357,13 +350,14 @@ final class GroundHoverMounts {
         world.spawnParticle(Particle.EXPLOSION_EMITTER, blast, 1);
         world.spawnParticle(Particle.CLOUD, blast, 32, .9, .5, .9, .06);
         world.playSound(blast, Sound.ENTITY_GENERIC_EXPLODE, 1.2f, .85f);
-        for (Entity entity : world.getNearbyEntities(blast, 3, 3, 3, target -> ramTarget(player, target))) {
+        double radius=number("waverider.ram-blast-radius",3,0.1,64);
+        for (Entity entity : world.getNearbyEntities(blast, radius, radius, radius, target -> ramTarget(player, target))) {
             LivingEntity target = (LivingEntity) entity;
             Vector delta = target.getEyeLocation().toVector().subtract(blast.toVector());
             double distance = delta.length();
-            if (distance > 3 || (distance > .01 && world.rayTraceBlocks(blast, delta, distance,
+            if (distance > radius || (distance > .01 && world.rayTraceBlocks(blast, delta, distance,
                     FluidCollisionMode.NEVER, true) != null)) continue;
-            target.damage(12 * (1 - distance / 4), player);
+            target.damage(number("waverider.ram-damage",12,0,1000000) * Math.max(0,1-distance/number("waverider.ram-falloff-distance",4,0.1,128)), player);
         }
     }
 
@@ -377,12 +371,12 @@ final class GroundHoverMounts {
                 || (ride.rear != null && (!ride.rear.isValid() || !ride.rearBoarding.isValid()))
                 || player.getWorld() != ride.seat.getWorld()
                 || (ride.ridden && !ride.seat.equals(player.getVehicle()))
-                || player.getLocation().distanceSquared(ride.seat.getLocation()) >= STORAGE_DISTANCE_SQUARED
-                || (ride.kind != Kind.BASE_JABBER && age >= DEPLOYMENT_TICKS)) {
+                || player.getLocation().distanceSquared(ride.seat.getLocation()) >= Math.pow(number("common.storage-distance",10,0.1,256),2)
+                || (ride.kind != Kind.BASE_JABBER && age >= integer("common.deployment-ticks",1200,1,120000))) {
             clear(owner);
             return;
         }
-        Location center = ride.seat.getLocation().subtract(0, ride.kind.seatHeight, 0);
+        Location center = ride.seat.getLocation().subtract(0, number(ride.kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".seat-height",ride.kind.seatHeight,0,4), 0);
         if (ride.ridden) {
             if (ride.pilot != null) refreshLocalConcealment(player);
             if (ride.ramTicks > 0) {
@@ -396,12 +390,12 @@ final class GroundHoverMounts {
             }
             double throttle = (input.isForward() ? 1 : 0) - (input.isBackward() ? 1 : 0);
             double steering = (input.isRight() ? 1 : 0) - (input.isLeft() ? 1 : 0);
-            ride.turnRate = ride.turnRate * .72 + steering * 1.2;
+            ride.turnRate = ride.turnRate * number("common.turn-inertia",0.72,0,0.99) + steering * number("common.turn-input",1.2,0,30);
             float priorYaw = ride.yaw;
             ride.yaw += (float) ride.turnRate;
             center.setYaw(ride.yaw);
-            Vector desired = forward(ride.yaw).multiply(throttle * ride.kind.speed);
-            ride.drift.multiply(throttle == 0 ? .84 : .75).add(desired.multiply(.25));
+            Vector desired = forward(ride.yaw).multiply(throttle * number(ride.kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".speed",ride.kind.speed,0,4));
+            ride.drift.multiply(throttle == 0 ? number("common.coast-inertia",0.84,0,0.99) : number("common.drive-inertia",0.75,0,0.99)).add(desired.multiply(number("common.acceleration",0.25,0,1)));
             if (ride.drift.lengthSquared() < .0001) ride.drift.zero();
             center = followGround(ride, center, throttle);
 
@@ -421,8 +415,8 @@ final class GroundHoverMounts {
             ride.seat.setVelocity(ride.drift.clone());
             if (ride.drift.lengthSquared() > .003 && age % 4 == 0) exhaustCloud(center, forward(ride.yaw));
         }
-        double descent = 1 - Math.clamp(age / (double) DESCENT_TICKS, 0, 1);
-        Location visible = center.clone().add(0, ride.kind.hoverHeight + descent * descent * 3.8
+        double descent = 1 - Math.clamp(age / (double) integer("common.descent-ticks",20,1,120000), 0, 1);
+        Location visible = center.clone().add(0, number(ride.kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".hover-height",ride.kind.hoverHeight,0,8) + descent * descent * number("common.descent-height",3.8,0,256)
                 + Math.sin(age * .22) * .045, 0);
         visible.setYaw(ride.yaw);
         visible.setPitch(0);
@@ -436,8 +430,8 @@ final class GroundHoverMounts {
             }
         }
         ride.hull.setTransformation(new Transformation(new Vector3f(),
-                new Quaternionf(), new Vector3f(ride.kind.scale, ride.kind.heightScale,
-                        ride.kind.scale), new Quaternionf()));
+                new Quaternionf(), new Vector3f((float)number(ride.kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".model-scale",ride.kind.scale,0.1,8), (float)number(ride.kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".model-height-scale",ride.kind.heightScale,0.1,8),
+                        (float)number(ride.kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".model-scale",ride.kind.scale,0.1,8)), new Quaternionf()));
     }
 
     private static void exhaustCloud(Location location, Vector ahead) {
@@ -446,8 +440,8 @@ final class GroundHoverMounts {
     }
 
     @SuppressWarnings("removal")
-    private static boolean moveSeat(Ride ride, Location ground) {
-        Location destination = ground.clone().add(0, ride.kind.seatHeight, 0);
+    private boolean moveSeat(Ride ride, Location ground) {
+        Location destination = ground.clone().add(0, number(ride.kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".seat-height",ride.kind.seatHeight,0,4), 0);
         if (!destination.isChunkLoaded() || ride.seat.collidesAt(destination)) return false;
         Location rear = ride.rear == null ? null : rearPosition(ground, ground.getYaw());
         if (rear != null && (!clearance(rear) || ride.rear.collidesAt(rear))) return false;
@@ -457,27 +451,27 @@ final class GroundHoverMounts {
         return true;
     }
 
-    private static Location followGround(Ride ride, Location center, double throttle) {
+    private Location followGround(Ride ride, Location center, double throttle) {
         if (throttle != 0 || ride.drift.lengthSquared() > .0001) {
             Vector heading = throttle == 0 ? ride.drift.clone().normalize() : forward(ride.yaw).multiply(throttle);
-            for (int sample = 1; sample <= STEP_SAMPLES; sample++) {
-                Location ahead = center.clone().add(heading.clone().multiply(STEP_PROBE * sample / STEP_SAMPLES));
-                Location step = surface(ahead, STEP_LIMIT - GROUND_GAP, STEP_LIMIT, .20);
-                if (step != null && step.getY() > center.getY() + FLOOR_EPSILON
+            for (int sample = 1; sample <= integer("common.step-samples",9,1,128); sample++) {
+                Location ahead = center.clone().add(heading.clone().multiply(number("common.step-probe",1.05,0.01,16) * sample / integer("common.step-samples",9,1,128)));
+                Location step = surface(ahead, number("common.step-limit",2,0.1,16) - number("common.ground-gap",0.012,0.001,0.1), number("common.step-limit",2,0.1,16), number("common.step-probe-radius",0.2,0,2));
+                if (step != null && step.getY() > center.getY() + number("common.floor-epsilon",0.035,0.001,0.2)
                         && clearance(step) && moveSeat(ride, step)) {
                     ride.safeGround = step;
                     return step;
                 }
             }
         }
-        Location support = surface(center, .06, STEP_LIMIT + .10);
+        Location support = surface(center, number("common.support-search-above",0.06,0,2), number("common.step-limit",2,0.1,16) + .10);
         if (support != null) {
             double drop = center.getY() - support.getY();
-            if (Math.abs(drop) <= FLOOR_EPSILON && clearance(support)) {
+            if (Math.abs(drop) <= number("common.floor-epsilon",0.035,0.001,0.2) && clearance(support)) {
                 ride.safeGround = center;
                 return center;
             }
-            if (drop > FLOOR_EPSILON && drop <= STEP_LIMIT + FLOOR_EPSILON) {
+            if (drop > number("common.floor-epsilon",0.035,0.001,0.2) && drop <= number("common.step-limit",2,0.1,16) + number("common.floor-epsilon",0.035,0.001,0.2)) {
                 if (clearance(support) && moveSeat(ride, support)) {
                     ride.safeGround = support;
                     return support;
@@ -493,8 +487,8 @@ final class GroundHoverMounts {
         return moveSeat(ride, safe) ? safe : center;
     }
 
-    private static Location rearPosition(Location center, float heading) {
-        return center.clone().subtract(forward(heading).multiply(REAR_OFFSET));
+    private Location rearPosition(Location center, float heading) {
+        return center.clone().subtract(forward(heading).multiply(number("common.rear-offset",1.15,0,256)));
     }
 
     private static Vector forward(float yaw) {
@@ -502,11 +496,11 @@ final class GroundHoverMounts {
         return new Vector(-Math.sin(radians), 0, Math.cos(radians));
     }
 
-    private static Location surface(Location aim, double above, double reach) {
+    private Location surface(Location aim, double above, double reach) {
         return surface(aim, above, reach, 0);
     }
 
-    private static Location surface(Location aim, double above, double reach, double radius) {
+    private Location surface(Location aim, double above, double reach, double radius) {
         var world = aim.getWorld();
         double top = aim.getY() + above;
         double bottom = top - reach;
@@ -528,7 +522,7 @@ final class GroundHoverMounts {
             }
         }
         if (!Double.isFinite(highest) || liquidTop >= highest) return null;
-        return aim.clone().set(aim.getX(), highest + GROUND_GAP, aim.getZ());
+        return aim.clone().set(aim.getX(), highest + number("common.ground-gap",0.012,0.001,0.1), aim.getZ());
     }
 
     static double supportTop(Iterable<BoundingBox> shapes, double x, double z, double minY, double maxY, double radius) {
@@ -542,10 +536,10 @@ final class GroundHoverMounts {
         return highest;
     }
 
-    private static boolean clearance(Location base) {
+    private boolean clearance(Location base) {
         var world = base.getWorld();
-        var space = new BoundingBox(base.getX() - .27, base.getY(), base.getZ() - .27,
-                base.getX() + .27, base.getY() + 2.55, base.getZ() + .27);
+        var space = new BoundingBox(base.getX() - number("common.clearance-half-width",0.27,0.05,4), base.getY(), base.getZ() - number("common.clearance-half-width",.27,.05,4),
+                base.getX() + number("common.clearance-half-width",.27,.05,4), base.getY() + number("common.clearance-height",2.55,0.1,8), base.getZ() + number("common.clearance-half-width",.27,.05,4));
         if (space.getMinY() < world.getMinHeight() || space.getMaxY() >= world.getMaxHeight()) return false;
         for (int x = Location.locToBlock(space.getMinX()); x <= Location.locToBlock(space.getMaxX()); x++) {
             for (int z = Location.locToBlock(space.getMinZ()); z <= Location.locToBlock(space.getMaxZ()); z++) {
@@ -580,7 +574,7 @@ final class GroundHoverMounts {
         }
     }
 
-    private static void refreshLocalConcealment(Player rider) {
+    private void refreshLocalConcealment(Player rider) {
         // Paper's viewer visibility cannot hide the local player's own skin.
         // A short effect fades on dismount and leaves existing invisibility alone.
         var effect = rider.getPotionEffect(PotionEffectType.INVISIBILITY);
@@ -588,7 +582,7 @@ final class GroundHoverMounts {
         if (effect != null && (effect.isInfinite() || effect.getDuration() > 2
                 || effect.getAmplifier() != 0 || effect.isAmbient() || effect.hasParticles() || effect.hasIcon())) return;
         rider.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY,
-                RIDER_CONCEALMENT_TICKS, 0, false, false, false));
+                integer("waverider.rider-concealment-ticks",5,3,20), 0, false, false, false));
     }
 
     private void reveal(Player rider) {
@@ -603,7 +597,7 @@ final class GroundHoverMounts {
         if (ride == null) return;
         Player ownerPlayer = Bukkit.getPlayer(owner);
         if (ownerPlayer != null && ride.kind != Kind.BASE_JABBER)
-            startCooldown(ownerPlayer, ride.kind, STORAGE_COOLDOWN_MILLIS);
+            startCooldown(ownerPlayer, ride.kind, (long)(number("common.storage-cooldown-seconds",10,0,86400)*1000));
         reveal(ride.pilot);
         ride.seat.eject();
         try {
