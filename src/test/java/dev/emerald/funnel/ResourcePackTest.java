@@ -72,9 +72,11 @@ class ResourcePackTest {
             }
         }
         assertEquals(2, atlasCount);
-        for (String id : java.util.List.of("funnel:item/funnel", "funnel:block/funnel",
+        for (String id : java.util.List.of("funnel:item/funnel",
                 "funnel:item/funnel_drone_1", "funnel:item/funnel_drone_3", "funnel:item/funnel_drone_4"))
             assertTrue(sprites.contains(id), "Missing atlas sprite: " + id);
+        assertFalse(sprites.contains("funnel:block/funnel"), "Block sprite is automatically registered by the vanilla blocks atlas");
+        assertTrue(texturePaths.contains("assets/funnel/textures/block/funnel.png"), "Block texture must remain bundled");
         assertTrue(wanted.isEmpty(), "Missing models: " + wanted);
         assertTrue(texturePaths.containsAll(particlePaths), "Missing particle PNG");
     }
