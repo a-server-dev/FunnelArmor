@@ -107,6 +107,7 @@ final class GundamFieldEquipment implements Listener {
     private final JavaPlugin plugin;
     private final NamespacedKey itemKey;
     private final GroundHoverMounts mounts;
+    private final EquipmentOffhand brandOffhand;
     private final Map<UUID, State> states = new HashMap<>();
     private final Map<UUID, EnumMap<Kind, Long>> cooldowns = new HashMap<>();
     private final Map<UUID, Long> secondaryCooldowns = new HashMap<>();
@@ -116,10 +117,18 @@ final class GundamFieldEquipment implements Listener {
         this.plugin = plugin;
         itemKey = new NamespacedKey(plugin, "field_equipment");
         mounts = new GroundHoverMounts(plugin);
+        ItemStack marker = new ItemStack(Material.FEATHER);
+        var meta = marker.getItemMeta();
+        meta.setItemModel(new NamespacedKey("funnel", "crossbone_controller"));
+        meta.displayName(Component.text("§fブランド・マーカー（副腕）"));
+        marker.setItemMeta(meta);
+        brandOffhand = new EquipmentOffhand(plugin, "crossbone_offhand_backup", "crossbone_temporary_marker", marker);
     }
 
     void start() {
         Bukkit.getPluginManager().registerEvents(this, plugin);
+        Bukkit.getPluginManager().registerEvents(brandOffhand, plugin);
+        for (Player player : Bukkit.getOnlinePlayers()) brandOffhand.recoverIfNeeded(player);
         for (Player player : Bukkit.getOnlinePlayers()) prepareControllers(player);
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 1, 1);
     }
@@ -127,6 +136,7 @@ final class GundamFieldEquipment implements Listener {
     void stop() {
         task.cancel();
         mounts.stop();
+        for (Player player : Bukkit.getOnlinePlayers()) brandOffhand.recoverIfNeeded(player);
         states.clear();
         cooldowns.clear();
         secondaryCooldowns.clear();
@@ -349,11 +359,17 @@ final class GundamFieldEquipment implements Listener {
         }
         for (Player player : Bukkit.getOnlinePlayers()) {
             if (!usable(player)) {
+                if (!player.isDead()) brandOffhand.recoverIfNeeded(player);
                 mounts.clear(player.getUniqueId());
                 continue;
             }
             mounts.tick(player);
             Kind kind = held(player);
+            if (kind == Kind.CROSSBONE) {
+                if (!brandOffhand.equipped(player)) brandOffhand.equip(player);
+            } else {
+                brandOffhand.recoverIfNeeded(player);
+            }
             if (kind == null) continue;
             State state = state(player, kind);
             if (kind == Kind.SNIPER) updateAim(player, state);
@@ -362,7 +378,10 @@ final class GundamFieldEquipment implements Listener {
                 Location eye = player.getEyeLocation();
                 Location front = eye.clone().add(eye.getDirection().multiply(.9)).subtract(0, .28, 0);
                 if (kind == Kind.CROSSBONE) {
-                    renderBrandMarker(front, eye.getDirection());
+                    Vector direction = eye.getDirection();
+                    Vector side = new Vector(direction.getZ(), 0, -direction.getX()).normalize().multiply(.42);
+                    renderBrandMarker(front.clone().add(side), direction);
+                    renderBrandMarker(front.clone().subtract(side), direction);
                 } else {
                     player.getWorld().spawnParticle(Particle.DUST, front, 9, .28, .28, .15, 0,
                             new Particle.DustOptions(Color.YELLOW, 1f));
@@ -547,13 +566,23 @@ final class GundamFieldEquipment implements Listener {
         for (ItemStack item : player.getInventory().getContents()) controllerKind(item);
         mounts.restoreCooldowns(player);
     }
-    @EventHandler public void onQuit(PlayerQuitEvent event) { clear(event.getPlayer()); }
-    @EventHandler public void onDeath(PlayerDeathEvent event) { clear(event.getEntity()); }
-    @EventHandler public void onWorldChange(PlayerChangedWorldEvent event) { clear(event.getPlayer()); }
+    @EventHandler public void onQuit(PlayerQuitEvent event) {
+        brandOffhand.recoverIfNeeded(event.getPlayer());
+        clear(event.getPlayer());
+    }
+    @EventHandler public void onDeath(PlayerDeathEvent event) {
+        brandOffhand.onDeath(event);
+        clear(event.getEntity());
+    }
+    @EventHandler public void onWorldChange(PlayerChangedWorldEvent event) {
+        brandOffhand.recoverIfNeeded(event.getPlayer());
+        clear(event.getPlayer());
+    }
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onHeld(PlayerItemHeldEvent event) {
         Player player = event.getPlayer();
-        controllerKind(player.getInventory().getItem(event.getNewSlot()));
+        if (controllerKind(player.getInventory().getItem(event.getNewSlot())) != Kind.CROSSBONE)
+            brandOffhand.recoverIfNeeded(player);
         states.remove(player.getUniqueId());
     }
 }

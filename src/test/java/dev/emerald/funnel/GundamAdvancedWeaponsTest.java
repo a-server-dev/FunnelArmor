@@ -150,6 +150,7 @@ class GundamAdvancedWeaponsTest {
     @Test void epyonUsesActualShieldAndPersistentOffhandEscrow() throws Exception{
         String code=Files.readString(Path.of("src/main/java/dev/emerald/funnel/EpyonOffhand.java"));
         assertTrue(code.contains("new ItemStack(Material.SHIELD)"));
+        code=Files.readString(Path.of("src/main/java/dev/emerald/funnel/EquipmentOffhand.java"));
         assertTrue(code.contains("original.serializeAsBytes()"));
         assertTrue(code.contains("ItemStack.deserializeBytes(bytes)"));
         assertTrue(code.contains("PersistentDataType.BYTE_ARRAY"));
