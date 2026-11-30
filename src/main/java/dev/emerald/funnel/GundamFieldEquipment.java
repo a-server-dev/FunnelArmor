@@ -27,6 +27,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.vehicle.VehicleEnterEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent.DamageCause;
 import org.bukkit.event.entity.EntityDismountEvent;
@@ -366,9 +367,11 @@ final class GundamFieldEquipment implements Listener {
     public void onRearSeat(PlayerInteractEntityEvent event) {
         Player player = event.getPlayer();
         if (event.getHand() != EquipmentSlot.HAND || !usable(player)) return;
-        if (mounts.boardRear(player, event.getRightClicked())) {
+        Kind controller = held(player);
+        if (mounts.boardRear(player, event.getRightClicked())
+                || mounts.clickBoat(player, event.getRightClicked(), controller == null ? null : controller.mount())) {
             event.setCancelled(true);
-        } else if (held(player) == Kind.CROSSBONE) {
+        } else if (controller == Kind.CROSSBONE) {
             event.setCancelled(true);
             brandPunch(player, false, Bukkit.getCurrentTick());
         }
@@ -612,6 +615,11 @@ final class GundamFieldEquipment implements Listener {
     private void clear(Player player) {
         states.remove(player.getUniqueId());
         mounts.clear(player.getUniqueId());
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onMountBoatEnter(VehicleEnterEvent event) {
+        if (mounts.blocksBoatEntry(event.getVehicle(), event.getEntered())) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
