@@ -27,7 +27,6 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
-import org.bukkit.event.vehicle.VehicleEnterEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent.DamageCause;
 import org.bukkit.event.entity.EntityDismountEvent;
@@ -57,15 +56,13 @@ final class GundamFieldEquipment implements Listener {
         AKATSUKI("akatsuki", "§6アカツキ ヤタノカガミ", "§eF: 正面のビームを照準方向へ反射"),
         WAVERIDER("waverider", "§bZガンダム ウェイブライダー", "§eF: 呼び出し / 格納",
                 "§b右クリック: 搭乗 / 搭乗中はビーム・ライフル", "§d搭乗中の左クリック: バルカン砲", "§c搭乗中のしゃがみ右クリック: 突撃・自爆",
-                "§7搭乗中はジャンプ: ライフル / ダッシュ＋ジャンプ: バルカン",
-                "§7自爆後はHP1 / 吐き気10秒 / 再搭乗不可60秒", "§7展開60秒 / 収納後10秒で再展開", "§7WASDで地上移動 / Fで降車・格納"),
+                "§7自爆後はHP1 / 吐き気10秒 / 再搭乗不可60秒", "§7展開60秒 / 収納後10秒で再展開", "§7W/Sで前後進・A/Dで旋回 / Fで降車・格納"),
         DENDROBIUM("dendrobium", "§fガンダム試作3号機 デンドロビウム", "§eF: オーキス呼び出し / 格納",
                 "§b降下完了後に右クリック: 搭乗", "§d搭乗中の右クリック: メガ・ビーム砲 / 左クリック: ミサイル斉射",
-                "§7搭乗中はジャンプ: 主砲 / ダッシュ＋ジャンプ: ミサイル",
-                "§7WASDで低速地上移動 / しゃがみで降車", "§7展開60秒 / 収納後10秒で再展開"),
+                "§7W/Sで前後進・A/Dで旋回 / しゃがみで降車", "§7展開60秒 / 収納後10秒で再展開"),
         BASE_JABBER("basejabber", "§aベースジャバー", "§eF: 呼び出し / 格納",
                 "§b右クリック: 操縦席へ搭乗 / 後部を右クリック: 同乗",
-                "§7操縦者はWASDで地上移動 / 後席は手持ち装備を使用"),
+                "§7操縦者はW/Sで前後進・A/Dで旋回 / 後席は手持ち装備を使用"),
         CROSSBONE("crossbone", "§fクロスボーンX1 ブランド・マーカー", "§eF: 正面ガード",
                 "§b左クリック: 左腕で殴る / 右クリック: 右腕で殴る",
                 "§dガード中に右クリック: 右腕で踏み込み突き"),
@@ -190,7 +187,10 @@ final class GundamFieldEquipment implements Listener {
         Kind kind = Kind.find(meta.getPersistentDataContainer().get(itemKey, PersistentDataType.STRING));
         if (kind == null) return null;
         var cooldown = meta.getUseCooldown();
-        if (!controllerCooldownGroup(kind).equals(cooldown.getCooldownGroup()) || cooldown.getCooldownSeconds() != .05f) {
+        boolean oldMountControls = kind.mount() != null && (meta.lore() == null
+                || !meta.lore().contains(Component.text(kind.controls[kind.controls.length - 1])));
+        if (oldMountControls || !controllerCooldownGroup(kind).equals(cooldown.getCooldownGroup())
+                || cooldown.getCooldownSeconds() != .05f) {
             setControllerMeta(meta, kind);
             item.setItemMeta(meta);
             inventory.setItem(slot, item);
@@ -406,7 +406,7 @@ final class GundamFieldEquipment implements Listener {
             if (controller == Kind.WAVERIDER && (player.getCurrentInput().isSneak() || player.isSneaking()))
                 mounts.startRam(player);
             else fireMountedPrimary(player, controller, Bukkit.getCurrentTick());
-        } else if (mounts.clickBoat(player, event.getRightClicked(), controller == null ? null : controller.mount())) {
+        } else if (mounts.clickSeat(player, event.getRightClicked(), controller == null ? null : controller.mount())) {
             event.setCancelled(true);
         } else if (controller == Kind.CROSSBONE) {
             event.setCancelled(true);
@@ -476,13 +476,6 @@ final class GundamFieldEquipment implements Listener {
             }
             if (kind == null) continue;
             State state = state(player, kind);
-            if ((kind == Kind.WAVERIDER || kind == Kind.DENDROBIUM) && mounts.driving(player, kind.mount())) {
-                var input = player.getCurrentInput();
-                if (input.isJump()) {
-                    if (input.isSprint()) fireMountedSecondary(player, kind, now);
-                    else fireMountedPrimary(player, kind, now);
-                }
-            }
             if (kind == Kind.SNIPER) updateAim(player, state);
             if (kind == Kind.GODFINGER) updateGrab(player, state, now);
             if (state.guardUntil > now && now % 4 == 0) {
@@ -659,11 +652,6 @@ final class GundamFieldEquipment implements Listener {
     private void clear(Player player) {
         states.remove(player.getUniqueId());
         mounts.clear(player.getUniqueId());
-    }
-
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void onMountBoatEnter(VehicleEnterEvent event) {
-        if (mounts.blocksBoatEntry(event.getVehicle(), event.getEntered())) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)

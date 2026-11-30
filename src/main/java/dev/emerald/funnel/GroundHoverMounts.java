@@ -11,9 +11,9 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
+import org.bukkit.attribute.Attribute;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Boat;
-import org.bukkit.entity.boat.BambooRaft;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Interaction;
@@ -73,7 +73,8 @@ final class GroundHoverMounts {
     private final Map<UUID, Ride> rides = new HashMap<>();
 
     private static final class Ride {
-        final Boat seat;
+        final ArmorStand seat;
+        final ArmorStand rear;
         final ItemDisplay hull;
         final Kind kind;
         final Interaction rearBoarding;
@@ -83,11 +84,13 @@ final class GroundHoverMounts {
         Player pilot;
         int ramTicks;
         Location safeGround;
-        Player boarding;
+        Vector drift = new Vector();
+        double turnRate;
 
-        Ride(Boat seat, ItemDisplay hull, Kind kind, Interaction rearBoarding,
+        Ride(ArmorStand seat, ItemDisplay hull, Kind kind, ArmorStand rear, Interaction rearBoarding,
                 long summoned, Location ground, float yaw) {
             this.seat = seat;
+            this.rear = rear;
             this.hull = hull;
             this.kind = kind;
             this.rearBoarding = rearBoarding;
@@ -127,13 +130,8 @@ final class GroundHoverMounts {
 
         ground.setYaw(origin.getYaw());
         ground.setPitch(0);
-        Boat seat = ground.getWorld().spawn(ground.clone().add(0, kind.seatHeight, 0), BambooRaft.class, boat -> {
-            boat.setGravity(false);
-            boat.setInvisible(true);
-            boat.setInvulnerable(true);
-            boat.setPersistent(false);
-            boat.getPersistentDataContainer().set(marker, PersistentDataType.BYTE, (byte) 1);
-        });
+        ArmorStand seat = spawnSeat(ground.clone().add(0, kind.seatHeight, 0));
+        ArmorStand rear = null;
         Interaction rearBoarding = null;
         ItemDisplay hull = null;
         try {
@@ -143,6 +141,11 @@ final class GroundHoverMounts {
             }
             if (kind.rearSeat) {
                 Location rearGround = rearPosition(ground, origin.getYaw());
+                if (!clearance(rearGround)) {
+                    seat.remove();
+                    return;
+                }
+                rear = spawnSeat(rearGround);
                 rearBoarding = ground.getWorld().spawn(rearGround, Interaction.class, d -> {
                     d.setInteractionWidth(.9f);
                     d.setInteractionHeight(.72f);
@@ -162,45 +165,44 @@ final class GroundHoverMounts {
                 display.setPersistent(false);
                 display.getPersistentDataContainer().set(marker, PersistentDataType.BYTE, (byte) 1);
             });
-            rides.put(owner, new Ride(seat, hull, kind, rearBoarding, Bukkit.getCurrentTick(), ground, origin.getYaw()));
+            rides.put(owner, new Ride(seat, hull, kind, rear, rearBoarding, Bukkit.getCurrentTick(), ground, origin.getYaw()));
             ground.getWorld().playSound(ground, Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, .55f, .7f);
         } catch (RuntimeException error) {
             seat.remove();
+            if (rear != null) rear.remove();
             if (rearBoarding != null) rearBoarding.remove();
             if (hull != null) hull.remove();
             throw error;
         }
     }
 
-    private static boolean addPassenger(Ride ride, Player player) {
-        ride.boarding = player;
-        try {
-            return ride.seat.addPassenger(player);
-        } finally {
-            ride.boarding = null;
-        }
-    }
-
-    boolean blocksBoatEntry(Entity vehicle, Entity passenger) {
-        for (Ride ride : rides.values()) {
-            if (ride.seat.equals(vehicle)) return !passenger.equals(ride.boarding);
-        }
-        return false;
+    private ArmorStand spawnSeat(Location location) {
+        return location.getWorld().spawn(location, ArmorStand.class, stand -> {
+            stand.setVisible(false);
+            stand.setSmall(true);
+            stand.setInvulnerable(true);
+            stand.setPersistent(false);
+            stand.setCanTick(true);
+            // Native velocity needs travel enabled even though there is no vertical gravity.
+            stand.getAttribute(Attribute.GRAVITY).setBaseValue(0);
+            stand.getAttribute(Attribute.SCALE).setBaseValue(.62);
+            stand.getPersistentDataContainer().set(marker, PersistentDataType.BYTE, (byte) 1);
+        });
     }
 
     boolean boardRear(Player player, Entity clicked) {
         for (Ride ride : rides.values()) {
-            if (!clicked.equals(ride.rearBoarding)) continue;
-            if (ride.ridden && player.getVehicle() == null && ride.seat.getPassengers().size() == 1
-                    && ride.seat.getWorld() == player.getWorld()
-                    && player.getLocation().distanceSquared(ride.rearBoarding.getLocation()) <= 12.25)
-                addPassenger(ride, player);
+            if (!clicked.equals(ride.rearBoarding) && !clicked.equals(ride.rear)) continue;
+            if (ride.ridden && !player.isInsideVehicle() && ride.rear.getPassengers().isEmpty()
+                    && ride.rear.getWorld() == player.getWorld()
+                    && player.getLocation().distanceSquared(ride.rear.getLocation()) <= 12.25)
+                ride.rear.addPassenger(player);
             return true;
         }
         return false;
     }
 
-    boolean clickBoat(Player player, Entity clicked, Kind controller) {
+    boolean clickSeat(Player player, Entity clicked, Kind controller) {
         for (Ride ride : rides.values()) {
             if (!clicked.equals(ride.seat)) continue;
             if (controller != null && ride == rides.get(player.getUniqueId())) board(player, controller);
@@ -239,7 +241,7 @@ final class GroundHoverMounts {
                 || player.getLocation().distanceSquared(ride.seat.getLocation()) > BOARDING_REACH_SQUARED
                 || !player.hasLineOfSight(ride.seat) || !clearance(ride.seat.getLocation())) return;
         if (boardingLocked(player, kind)) return;
-        ride.ridden = addPassenger(ride, player);
+        ride.ridden = ride.seat.addPassenger(player);
         if (ride.ridden && ride.kind == Kind.WAVERIDER) {
             ride.pilot = player;
             conceal(player);
@@ -321,7 +323,7 @@ final class GroundHoverMounts {
             }
         }
         next.setYaw(ride.yaw);
-        if (next != center && !moveBoat(ride, next)) return true;
+        if (next != center && !moveSeat(ride, next)) return true;
         ride.seat.setVelocity(new Vector());
         Location hull = next.clone().add(0, ride.kind.hoverHeight, 0);
         hull.setYaw(ride.yaw);
@@ -369,7 +371,7 @@ final class GroundHoverMounts {
         if (ride == null) return;
         long age = Bukkit.getCurrentTick() - ride.summoned;
         if (!ride.seat.isValid() || !ride.hull.isValid()
-                || (ride.rearBoarding != null && !ride.rearBoarding.isValid())
+                || (ride.rear != null && (!ride.rear.isValid() || !ride.rearBoarding.isValid()))
                 || player.getWorld() != ride.seat.getWorld()
                 || (ride.ridden && !ride.seat.equals(player.getVehicle()))
                 || player.getLocation().distanceSquared(ride.seat.getLocation()) >= STORAGE_DISTANCE_SQUARED
@@ -389,20 +391,32 @@ final class GroundHoverMounts {
                 clear(owner);
                 return;
             }
-            ride.yaw = center.getYaw();
-            Vector velocity = ride.seat.getVelocity();
-            double speedSquared = velocity.getX() * velocity.getX() + velocity.getZ() * velocity.getZ();
-            if (speedSquared > ride.kind.speed * ride.kind.speed)
-                ride.seat.setVelocity(velocity.setY(0).normalize().multiply(ride.kind.speed));
-
             double throttle = (input.isForward() ? 1 : 0) - (input.isBackward() ? 1 : 0);
+            double steering = (input.isRight() ? 1 : 0) - (input.isLeft() ? 1 : 0);
+            ride.turnRate = ride.turnRate * .72 + steering * 1.2;
+            float priorYaw = ride.yaw;
+            ride.yaw += (float) ride.turnRate;
+            center.setYaw(ride.yaw);
+            Vector desired = forward(ride.yaw).multiply(throttle * ride.kind.speed);
+            ride.drift.multiply(throttle == 0 ? .84 : .75).add(desired.multiply(.25));
+            if (ride.drift.lengthSquared() < .0001) ride.drift.zero();
             center = followGround(ride, center, throttle);
-            if (speedSquared > .003 && age % 4 == 0) exhaustCloud(center, forward(ride.yaw));
-            if (ride.rearBoarding != null) {
-                Location rear = rearPosition(center, ride.yaw);
-                if (rear.distanceSquared(ride.rearBoarding.getLocation()) > .0001)
-                    ride.rearBoarding.teleport(rear);
+
+            if (ride.rear != null) {
+                Location rear = rearPosition(center.clone().add(ride.drift), ride.yaw);
+                if (!ride.rear.collidesAt(rear) && clearance(rear)) {
+                    ride.rear.setVelocity(rear.toVector().subtract(ride.rear.getLocation().toVector()));
+                } else {
+                    ride.yaw = priorYaw;
+                    ride.drift.zero();
+                    ride.rear.setVelocity(new Vector());
+                }
+                Location rearNow = ride.rear.getLocation();
+                if (rearNow.distanceSquared(ride.rearBoarding.getLocation()) > .0001)
+                    ride.rearBoarding.teleport(rearNow);
             }
+            ride.seat.setVelocity(ride.drift.clone());
+            if (ride.drift.lengthSquared() > .003 && age % 4 == 0) exhaustCloud(center, forward(ride.yaw));
         }
         double descent = 1 - Math.clamp(age / (double) DESCENT_TICKS, 0, 1);
         Location visible = center.clone().add(0, ride.kind.hoverHeight + descent * descent * 3.8
@@ -429,11 +443,15 @@ final class GroundHoverMounts {
     }
 
     @SuppressWarnings("removal")
-    private static boolean moveBoat(Ride ride, Location ground) {
+    private static boolean moveSeat(Ride ride, Location ground) {
         Location destination = ground.clone().add(0, ride.kind.seatHeight, 0);
-        return destination.isChunkLoaded() && !ride.seat.collidesAt(destination)
-                && ride.seat.teleport(destination, TeleportFlag.EntityState.RETAIN_PASSENGERS,
-                        TeleportFlag.Relative.VELOCITY_X, TeleportFlag.Relative.VELOCITY_Z);
+        if (!destination.isChunkLoaded() || ride.seat.collidesAt(destination)) return false;
+        Location rear = ride.rear == null ? null : rearPosition(ground, ground.getYaw());
+        if (rear != null && (!clearance(rear) || ride.rear.collidesAt(rear))) return false;
+        if (!ride.seat.teleport(destination, TeleportFlag.EntityState.RETAIN_PASSENGERS,
+                TeleportFlag.Relative.VELOCITY_X, TeleportFlag.Relative.VELOCITY_Z)) return false;
+        if (rear != null) ride.rear.teleport(rear, TeleportFlag.EntityState.RETAIN_PASSENGERS);
+        return true;
     }
 
     private static Location followGround(Ride ride, Location center, double throttle) {
@@ -442,7 +460,7 @@ final class GroundHoverMounts {
             Location step = surface(ahead, STEP_LIMIT + .05, STEP_LIMIT + .09);
             if (step != null && step.getY() > center.getY() + FLOOR_EPSILON
                     && step.getY() - center.getY() <= STEP_LIMIT + FLOOR_EPSILON
-                    && clearance(step) && moveBoat(ride, step)) {
+                    && clearance(step) && moveSeat(ride, step)) {
                 ride.safeGround = step;
                 return step;
             }
@@ -455,7 +473,7 @@ final class GroundHoverMounts {
                 return center;
             }
             if (drop > FLOOR_EPSILON && drop <= STEP_LIMIT + FLOOR_EPSILON) {
-                if (clearance(support) && moveBoat(ride, support)) {
+                if (clearance(support) && moveSeat(ride, support)) {
                     ride.safeGround = support;
                     return support;
                 }
@@ -463,10 +481,11 @@ final class GroundHoverMounts {
                 return center;
             }
         }
+        ride.drift.zero();
         Location safe = ride.safeGround.clone();
         safe.setYaw(ride.yaw);
         ride.seat.setVelocity(new Vector());
-        return moveBoat(ride, safe) ? safe : center;
+        return moveSeat(ride, safe) ? safe : center;
     }
 
     private static Location rearPosition(Location center, float heading) {
@@ -546,7 +565,11 @@ final class GroundHoverMounts {
         } finally {
             ride.seat.remove();
             ride.hull.remove();
-            if (ride.rearBoarding != null) ride.rearBoarding.remove();
+            if (ride.rear != null) {
+                ride.rear.eject();
+                ride.rear.remove();
+                ride.rearBoarding.remove();
+            }
         }
     }
 
