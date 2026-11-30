@@ -24,6 +24,7 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
+import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Transformation;
 import org.bukkit.util.Vector;
 import org.joml.Quaternionf;
@@ -61,6 +62,8 @@ final class GroundHoverMounts {
     private static final double REAR_OFFSET = 1.15;
     private static final double STEP_LIMIT = 2.0;
     private static final double STEP_PROBE = 1.05;
+    private static final int STEP_SAMPLES = 9;
+    private static final double GROUND_GAP = .012;
     private static final double FLOOR_EPSILON = .035;
     private static final double BOARDING_REACH_SQUARED = 5.5 * 5.5;
     private static final int RIDER_CONCEALMENT_TICKS = 5;
@@ -455,14 +458,16 @@ final class GroundHoverMounts {
     }
 
     private static Location followGround(Ride ride, Location center, double throttle) {
-        if (throttle != 0) {
-            Location ahead = center.clone().add(forward(ride.yaw).multiply(throttle * STEP_PROBE));
-            Location step = surface(ahead, STEP_LIMIT + .05, STEP_LIMIT + .09);
-            if (step != null && step.getY() > center.getY() + FLOOR_EPSILON
-                    && step.getY() - center.getY() <= STEP_LIMIT + FLOOR_EPSILON
-                    && clearance(step) && moveSeat(ride, step)) {
-                ride.safeGround = step;
-                return step;
+        if (throttle != 0 || ride.drift.lengthSquared() > .0001) {
+            Vector heading = throttle == 0 ? ride.drift.clone().normalize() : forward(ride.yaw).multiply(throttle);
+            for (int sample = 1; sample <= STEP_SAMPLES; sample++) {
+                Location ahead = center.clone().add(heading.clone().multiply(STEP_PROBE * sample / STEP_SAMPLES));
+                Location step = surface(ahead, STEP_LIMIT - GROUND_GAP, STEP_LIMIT, .20);
+                if (step != null && step.getY() > center.getY() + FLOOR_EPSILON
+                        && clearance(step) && moveSeat(ride, step)) {
+                    ride.safeGround = step;
+                    return step;
+                }
             }
         }
         Location support = surface(center, .06, STEP_LIMIT + .10);
@@ -477,7 +482,7 @@ final class GroundHoverMounts {
                     ride.safeGround = support;
                     return support;
                 }
-                // Let the boat finish crossing the edge before lowering its stern.
+                // Wait until the rear seat has cleared the ledge.
                 return center;
             }
         }
@@ -498,20 +503,61 @@ final class GroundHoverMounts {
     }
 
     private static Location surface(Location aim, double above, double reach) {
+        return surface(aim, above, reach, 0);
+    }
+
+    private static Location surface(Location aim, double above, double reach, double radius) {
         var world = aim.getWorld();
-        if (!world.isChunkLoaded(aim.getBlockX() >> 4, aim.getBlockZ() >> 4)) return null;
-        var hit = world.rayTraceBlocks(aim.clone().add(0, above, 0), new Vector(0, -1, 0),
-                reach, FluidCollisionMode.ALWAYS, true);
-        if (hit == null || hit.getHitBlock() == null || hit.getHitBlock().isLiquid()) return null;
-        return aim.clone().set(aim.getX(), hit.getHitPosition().getY() + .012, aim.getZ());
+        double top = aim.getY() + above;
+        double bottom = top - reach;
+        double highest = Double.NEGATIVE_INFINITY;
+        double liquidTop = Double.NEGATIVE_INFINITY;
+        // Fences and walls extend into the cell above the block that owns the shape.
+        int minY = Math.max(Location.locToBlock(bottom) - 1, world.getMinHeight());
+        int maxY = Math.min(Location.locToBlock(top), world.getMaxHeight() - 1);
+        for (int x = Location.locToBlock(aim.getX() - radius); x <= Location.locToBlock(aim.getX() + radius); x++) {
+            for (int z = Location.locToBlock(aim.getZ() - radius); z <= Location.locToBlock(aim.getZ() + radius); z++) {
+                if (!world.isChunkLoaded(x >> 4, z >> 4)) return null;
+                for (int y = maxY; y >= minY; y--) {
+                    var block = world.getBlockAt(x, y, z);
+                    if (block.isLiquid() && y + 1 >= bottom && y <= top) liquidTop = Math.max(liquidTop, y + 1);
+                    double hit = supportTop(block.getCollisionShape().getBoundingBoxes(),
+                            aim.getX() - x, aim.getZ() - z, bottom - y, top - y, radius);
+                    highest = Math.max(highest, hit + y);
+                }
+            }
+        }
+        if (!Double.isFinite(highest) || liquidTop >= highest) return null;
+        return aim.clone().set(aim.getX(), highest + GROUND_GAP, aim.getZ());
+    }
+
+    static double supportTop(Iterable<BoundingBox> shapes, double x, double z, double minY, double maxY, double radius) {
+        double highest = Double.NEGATIVE_INFINITY;
+        for (BoundingBox box : shapes) {
+            double y = box.getMaxY();
+            if (x + radius >= box.getMinX() && x - radius <= box.getMaxX()
+                    && z + radius >= box.getMinZ() && z - radius <= box.getMaxZ()
+                    && y >= minY && y <= maxY) highest = Math.max(highest, y);
+        }
+        return highest;
     }
 
     private static boolean clearance(Location base) {
-        for (double x : new double[]{-.27, .27}) for (double z : new double[]{-.27, .27}) {
-            for (double y : new double[]{.07, .8, 1.65, 2.55}) {
-                Location corner = base.clone().add(x, y, z);
-                if (!base.getWorld().isChunkLoaded(corner.getBlockX() >> 4, corner.getBlockZ() >> 4)
-                        || !corner.getBlock().isPassable() || corner.getBlock().isLiquid()) return false;
+        var world = base.getWorld();
+        var space = new BoundingBox(base.getX() - .27, base.getY(), base.getZ() - .27,
+                base.getX() + .27, base.getY() + 2.55, base.getZ() + .27);
+        if (space.getMinY() < world.getMinHeight() || space.getMaxY() >= world.getMaxHeight()) return false;
+        for (int x = Location.locToBlock(space.getMinX()); x <= Location.locToBlock(space.getMaxX()); x++) {
+            for (int z = Location.locToBlock(space.getMinZ()); z <= Location.locToBlock(space.getMaxZ()); z++) {
+                if (!world.isChunkLoaded(x >> 4, z >> 4)) return false;
+                for (int y = Math.max(world.getMinHeight(), Location.locToBlock(space.getMinY()) - 1);
+                        y <= Location.locToBlock(space.getMaxY()); y++) {
+                    var block = world.getBlockAt(x, y, z);
+                    if (block.isLiquid() && y + 1 > space.getMinY()) return false;
+                    for (BoundingBox shape : block.getCollisionShape().getBoundingBoxes()) {
+                        if (space.overlaps(shape.shift(x, y, z))) return false;
+                    }
+                }
             }
         }
         return true;
