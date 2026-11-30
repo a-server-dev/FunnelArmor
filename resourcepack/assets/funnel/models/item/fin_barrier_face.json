@@ -2,7 +2,7 @@
   "parent": "minecraft:block/block",
   "ambientocclusion": false,
   "textures": {
-    "0": "funnel:item/fin_barrier_face"
+    "0": "funnel:item/fin_barrier_face","particle":"#0"
   },
   "elements": [
     {

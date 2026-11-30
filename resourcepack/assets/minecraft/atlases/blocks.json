@@ -1,29 +1,3 @@
 {
-  "sources": [
-    {
-      "type": "single",
-      "resource": "funnel:item/funnel",
-      "sprite": "funnel:item/funnel"
-    },
-    {
-      "type": "single",
-      "resource": "funnel:block/funnel",
-      "sprite": "funnel:block/funnel"
-    },
-    {
-      "type": "single",
-      "resource": "funnel:item/funnel_drone_4",
-      "sprite": "funnel:item/funnel_drone_4"
-    },
-    {
-      "type": "single",
-      "resource": "funnel:item/funnel_drone_1",
-      "sprite": "funnel:item/funnel_drone_1"
-    },
-    {
-      "type": "single",
-      "resource": "funnel:item/funnel_drone_3",
-      "sprite": "funnel:item/funnel_drone_3"
-    }
-  ]
+  "sources": []
 }

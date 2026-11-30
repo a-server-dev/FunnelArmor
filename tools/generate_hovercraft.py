@@ -330,7 +330,7 @@ def dendrobium():
 
 
 def encode(elements):
-    textures = {"0": "funnel:item/hover_vehicle_palette"}
+    textures = {"0": "funnel:item/hover_vehicle_palette", "particle": "#0"}
     model = {
         "parent": "minecraft:block/block", "textures": textures, "elements": elements,
         "display": {"fixed": {"rotation": [0, 180, 0]},

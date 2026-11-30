@@ -18,6 +18,67 @@ import static org.junit.jupiter.api.Assertions.*;
  * Pure resource-pack validation: runs without starting Paper or mocking a server.
  */
 class ResourcePackTest {
+
+    @Test
+    void reportedAtlasAndParticleWarningsArePrevented() throws Exception {
+        var wanted = new HashSet<>(java.util.List.of(
+            "basejabber_controller",
+            "basejabber_hull",
+            "heavyarms_missile_pod",
+            "heavyarms_missile_hatch",
+            "dendrobium_controller",
+            "dendrobium_hull",
+            "fin_barrier_face",
+            "waverider_hull",
+            "waverider_controller",
+            "sniper_controller",
+            "godfinger_controller",
+            "akatsuki_controller",
+            "crossbone_controller"));
+        var sprites = new HashSet<String>();
+        var texturePaths = new HashSet<String>();
+        var particlePaths = new HashSet<String>();
+        int atlasCount = 0;
+        try (InputStream stream = getClass().getResourceAsStream("/funnel-pack.zip")) {
+            assertNotNull(stream);
+            try (ZipInputStream zip = new ZipInputStream(stream)) {
+                ZipEntry entry;
+                while ((entry = zip.getNextEntry()) != null) {
+                    String path = entry.getName();
+                    if (path.equals("assets/minecraft/atlases/blocks.json")
+                            || path.equals("assets/minecraft/atlases/items.json")) {
+                        atlasCount++;
+                        for (var raw : parse(zip.readAllBytes()).getAsJsonArray("sources")) {
+                            var source = raw.getAsJsonObject();
+                            if (!"single".equals(source.get("type").getAsString())) continue;
+                            String id = source.has("sprite") ? source.get("sprite").getAsString()
+                                    : source.get("resource").getAsString();
+                            assertTrue(sprites.add(id), "Duplicate atlas sprite: " + id);
+                        }
+                    } else if (path.startsWith("assets/funnel/textures/") && path.endsWith(".png")) {
+                        texturePaths.add(path);
+                    } else if (path.startsWith("assets/funnel/models/item/") && path.endsWith(".json")) {
+                        String name = path.substring("assets/funnel/models/item/".length(), path.length()-5);
+                        if (!wanted.remove(name)) continue;
+                        var textures = parse(zip.readAllBytes()).getAsJsonObject("textures");
+                        assertTrue(textures.has("particle"), "Missing particle: " + name);
+                        String ref = textures.get("particle").getAsString();
+                        assertEquals("#0", ref, name);
+                        String texture = textures.get("0").getAsString();
+                        assertTrue(texture.startsWith("funnel:"), name);
+                        particlePaths.add("assets/funnel/textures/" + texture.substring(7) + ".png");
+                    }
+                }
+            }
+        }
+        assertEquals(2, atlasCount);
+        for (String id : java.util.List.of("funnel:item/funnel", "funnel:block/funnel",
+                "funnel:item/funnel_drone_1", "funnel:item/funnel_drone_3", "funnel:item/funnel_drone_4"))
+            assertTrue(sprites.contains(id), "Missing atlas sprite: " + id);
+        assertTrue(wanted.isEmpty(), "Missing models: " + wanted);
+        assertTrue(texturePaths.containsAll(particlePaths), "Missing particle PNG");
+    }
+
     private JsonObject parse(byte[] bytes) {
         return JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
     }
