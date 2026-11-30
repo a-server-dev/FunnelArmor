@@ -41,6 +41,7 @@ import org.bukkit.event.player.PlayerInteractAtEntityEvent;
 import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.MainHand;
@@ -159,38 +160,51 @@ final class GundamFieldEquipment implements Listener {
         var meta = item.getItemMeta();
         meta.setItemModel(new NamespacedKey("funnel", kind.id + "_controller"));
         meta.displayName(Component.text(kind.name));
-        if (kind.mount() == null) meta.lore(java.util.Arrays.stream(kind.controls).map(Component::text).toList());
-        else setMountMeta(meta, kind);
+        setControllerMeta(meta, kind);
         meta.getPersistentDataContainer().set(itemKey, PersistentDataType.STRING, kind.id);
         item.setItemMeta(meta);
         return item;
     }
 
-    private static void setMountMeta(org.bukkit.inventory.meta.ItemMeta meta, Kind kind) {
+    private static NamespacedKey controllerCooldownGroup(Kind kind) {
+        var mount = kind.mount();
+        return mount == null ? WeaponCooldowns.key(kind.id) : GroundHoverMounts.cooldownGroup(mount);
+    }
+
+    private static void setControllerMeta(org.bukkit.inventory.meta.ItemMeta meta, Kind kind) {
         var cooldown = meta.getUseCooldown();
-        cooldown.setCooldownGroup(GroundHoverMounts.cooldownGroup(kind.mount()));
-        cooldown.setCooldownSeconds(10);
+        cooldown.setCooldownGroup(controllerCooldownGroup(kind));
+        cooldown.setCooldownSeconds(.05f);
         meta.setUseCooldown(cooldown);
         var lore = new java.util.ArrayList<Component>();
         for (String line : kind.controls) lore.add(Component.text(line));
-        lore.add(Component.text("§7機体から10ブロック離れると自動収納"));
+        if (kind.mount() != null) lore.add(Component.text("§7機体から10ブロック離れると自動収納"));
         meta.lore(lore);
     }
 
-    private Kind controllerKind(ItemStack item) {
+    private Kind controllerKind(Player player, int slot) {
+        var inventory = player.getInventory();
+        ItemStack item = inventory.getItem(slot);
         if (item == null || item.getType() != Material.FEATHER || !item.hasItemMeta()) return null;
         var meta = item.getItemMeta();
         Kind kind = Kind.find(meta.getPersistentDataContainer().get(itemKey, PersistentDataType.STRING));
-        if (kind != null && kind.mount() != null
-                && !GroundHoverMounts.cooldownGroup(kind.mount()).equals(meta.getUseCooldown().getCooldownGroup())) {
-            setMountMeta(meta, kind);
+        if (kind == null) return null;
+        var cooldown = meta.getUseCooldown();
+        if (!controllerCooldownGroup(kind).equals(cooldown.getCooldownGroup()) || cooldown.getCooldownSeconds() != .05f) {
+            setControllerMeta(meta, kind);
             item.setItemMeta(meta);
+            inventory.setItem(slot, item);
         }
         return kind;
     }
 
     private Kind held(Player player) {
-        return controllerKind(player.getInventory().getItemInMainHand());
+        return controllerKind(player, player.getInventory().getHeldItemSlot());
+    }
+
+    private static void showCooldown(Player player, Kind kind, int ticks) {
+        var group = controllerCooldownGroup(kind);
+        if (player.getCooldown(group) < ticks) player.setCooldown(group, ticks);
     }
 
     private boolean usable(Player player) {
@@ -213,6 +227,7 @@ final class GundamFieldEquipment implements Listener {
             return false;
         }
         times.put(kind, now + ticks);
+        showCooldown(player, kind, ticks);
         return true;
     }
 
@@ -366,7 +381,9 @@ final class GundamFieldEquipment implements Listener {
         if (mounts.ramming(player)) return;
         if (secondaryCooldowns.getOrDefault(player.getUniqueId(), 0L) > now) return;
         boolean salvo = kind == Kind.DENDROBIUM;
-        secondaryCooldowns.put(player.getUniqueId(), now + (salvo ? 65 : 10));
+        int ticks = salvo ? 65 : 10;
+        secondaryCooldowns.put(player.getUniqueId(), now + ticks);
+        showCooldown(player, kind, ticks);
         if (salvo) {
             fireSalvo(player);
         } else {
@@ -662,9 +679,15 @@ final class GundamFieldEquipment implements Listener {
     }
 
     private void prepareControllers(Player player) {
-        for (ItemStack item : player.getInventory().getContents()) controllerKind(item);
+        for (int slot = 0; slot < player.getInventory().getSize(); slot++) controllerKind(player, slot);
         mounts.restoreCooldowns(player);
     }
+    @EventHandler public void onRespawn(PlayerRespawnEvent event) {
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (event.getPlayer().isOnline()) prepareControllers(event.getPlayer());
+        });
+    }
+
     @EventHandler public void onQuit(PlayerQuitEvent event) {
         brandOffhand.recoverIfNeeded(event.getPlayer());
         clear(event.getPlayer());
@@ -680,7 +703,7 @@ final class GundamFieldEquipment implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onHeld(PlayerItemHeldEvent event) {
         Player player = event.getPlayer();
-        if (controllerKind(player.getInventory().getItem(event.getNewSlot())) != Kind.CROSSBONE)
+        if (controllerKind(player, event.getNewSlot()) != Kind.CROSSBONE)
             brandOffhand.recoverIfNeeded(player);
         states.remove(player.getUniqueId());
     }

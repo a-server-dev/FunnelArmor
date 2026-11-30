@@ -278,7 +278,7 @@ final class GroundHoverMounts {
     }
 
     private boolean boardingLocked(Player player, Kind kind) {
-        return remainingCooldown(player, kind) > 0 || player.getCooldown(cooldownGroup(kind)) > 0;
+        return remainingCooldown(player, kind) > 0;
     }
 
     boolean reservesSneak(Player player, Entity vehicle) {
