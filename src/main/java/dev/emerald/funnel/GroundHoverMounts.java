@@ -448,17 +448,20 @@ final class GroundHoverMounts {
             }
         }
         Location support = surface(center, .06, STEP_LIMIT + .10);
-        if (support != null && clearance(support)) {
+        if (support != null) {
             double drop = center.getY() - support.getY();
-            if (Math.abs(drop) <= FLOOR_EPSILON) {
+            if (Math.abs(drop) <= FLOOR_EPSILON && clearance(support)) {
                 ride.safeGround = center;
                 return center;
             }
-            if (drop <= STEP_LIMIT + FLOOR_EPSILON && moveBoat(ride, support)) {
-                ride.safeGround = support;
-                return support;
+            if (drop > FLOOR_EPSILON && drop <= STEP_LIMIT + FLOOR_EPSILON) {
+                if (clearance(support) && moveBoat(ride, support)) {
+                    ride.safeGround = support;
+                    return support;
+                }
+                // Let the boat finish crossing the edge before lowering its stern.
+                return center;
             }
-            return center; // The stern can still overlap the upper ledge.
         }
         Location safe = ride.safeGround.clone();
         safe.setYaw(ride.yaw);

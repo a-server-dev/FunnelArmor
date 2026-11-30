@@ -56,9 +56,11 @@ final class GundamFieldEquipment implements Listener {
         AKATSUKI("akatsuki", "§6アカツキ ヤタノカガミ", "§eF: 正面のビームを照準方向へ反射"),
         WAVERIDER("waverider", "§bZガンダム ウェイブライダー", "§eF: 呼び出し / 格納",
                 "§b右クリック: 搭乗 / 搭乗中はビーム・ライフル", "§d搭乗中の左クリック: バルカン砲", "§c搭乗中のしゃがみ右クリック: 突撃・自爆",
+                "§7搭乗中はジャンプ: ライフル / ダッシュ＋ジャンプ: バルカン",
                 "§7自爆後はHP1 / 吐き気10秒 / 再搭乗不可60秒", "§7展開60秒 / 収納後10秒で再展開", "§7WASDで地上移動 / Fで降車・格納"),
         DENDROBIUM("dendrobium", "§fガンダム試作3号機 デンドロビウム", "§eF: オーキス呼び出し / 格納",
                 "§b降下完了後に右クリック: 搭乗", "§d搭乗中の右クリック: メガ・ビーム砲 / 左クリック: ミサイル斉射",
+                "§7搭乗中はジャンプ: 主砲 / ダッシュ＋ジャンプ: ミサイル",
                 "§7WASDで低速地上移動 / しゃがみで降車", "§7展開60秒 / 収納後10秒で再展開"),
         BASE_JABBER("basejabber", "§aベースジャバー", "§eF: 呼び出し / 格納",
                 "§b右クリック: 操縦席へ搭乗 / 後部を右クリック: 同乗",
@@ -251,14 +253,11 @@ final class GundamFieldEquipment implements Listener {
             case WAVERIDER -> {
                 if (!mounts.driving(player, kind.mount())) mounts.board(player, kind.mount());
                 else if (player.getCurrentInput().isSneak() || player.isSneaking()) mounts.startRam(player);
-                else if (!mounts.ramming(player) && cooldown(player, kind, now, 19))
-                    fireMountedShot(player, mounts.weaponPort(player, 4.19, 17.49, 28.69),
-                            36, 4, Color.fromRGB(255, 117, 191), true);
+                else fireMountedPrimary(player, kind, now);
             }
             case DENDROBIUM -> {
                 if (!mounts.driving(player, kind.mount())) mounts.board(player, kind.mount());
-                else if (cooldown(player, kind, now, 58))
-                    fireDendrobium(player);
+                else fireMountedPrimary(player, kind, now);
             }
             case SNIPER -> {
                 if (!cooldown(player, kind, now, 30)) return;
@@ -350,7 +349,21 @@ final class GundamFieldEquipment implements Listener {
         if (event.getAnimationType() != PlayerAnimationType.ARM_SWING || !usable(player)
                 || (kind != Kind.WAVERIDER && kind != Kind.DENDROBIUM) || !mounts.driving(player, kind.mount())
                 || mounts.ramming(player)) return;
-        long now = Bukkit.getCurrentTick();
+        fireMountedSecondary(player, kind, Bukkit.getCurrentTick());
+    }
+
+    private void fireMountedPrimary(Player player, Kind kind, long now) {
+        if (mounts.ramming(player) || !cooldown(player, kind, now, kind == Kind.DENDROBIUM ? 58 : 19)) return;
+        if (kind == Kind.DENDROBIUM) {
+            fireDendrobium(player);
+        } else {
+            fireMountedShot(player, mounts.weaponPort(player, 4.19, 17.49, 28.69),
+                    36, 4, Color.fromRGB(255, 117, 191), true);
+        }
+    }
+
+    private void fireMountedSecondary(Player player, Kind kind, long now) {
+        if (mounts.ramming(player)) return;
         if (secondaryCooldowns.getOrDefault(player.getUniqueId(), 0L) > now) return;
         boolean salvo = kind == Kind.DENDROBIUM;
         secondaryCooldowns.put(player.getUniqueId(), now + (salvo ? 65 : 10));
@@ -368,8 +381,15 @@ final class GundamFieldEquipment implements Listener {
         Player player = event.getPlayer();
         if (event.getHand() != EquipmentSlot.HAND || !usable(player)) return;
         Kind controller = held(player);
-        if (mounts.boardRear(player, event.getRightClicked())
-                || mounts.clickBoat(player, event.getRightClicked(), controller == null ? null : controller.mount())) {
+        if (mounts.boardRear(player, event.getRightClicked())) {
+            event.setCancelled(true);
+        } else if ((controller == Kind.WAVERIDER || controller == Kind.DENDROBIUM)
+                && mounts.driving(player, controller.mount())) {
+            event.setCancelled(true);
+            if (controller == Kind.WAVERIDER && (player.getCurrentInput().isSneak() || player.isSneaking()))
+                mounts.startRam(player);
+            else fireMountedPrimary(player, controller, Bukkit.getCurrentTick());
+        } else if (mounts.clickBoat(player, event.getRightClicked(), controller == null ? null : controller.mount())) {
             event.setCancelled(true);
         } else if (controller == Kind.CROSSBONE) {
             event.setCancelled(true);
@@ -439,6 +459,13 @@ final class GundamFieldEquipment implements Listener {
             }
             if (kind == null) continue;
             State state = state(player, kind);
+            if ((kind == Kind.WAVERIDER || kind == Kind.DENDROBIUM) && mounts.driving(player, kind.mount())) {
+                var input = player.getCurrentInput();
+                if (input.isJump()) {
+                    if (input.isSprint()) fireMountedSecondary(player, kind, now);
+                    else fireMountedPrimary(player, kind, now);
+                }
+            }
             if (kind == Kind.SNIPER) updateAim(player, state);
             if (kind == Kind.GODFINGER) updateGrab(player, state, now);
             if (state.guardUntil > now && now % 4 == 0) {
