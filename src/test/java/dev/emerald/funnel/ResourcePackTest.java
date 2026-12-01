@@ -35,7 +35,6 @@ class ResourcePackTest {
             "godfinger_controller",
             "akatsuki_controller",
             "crossbone_controller"));
-        var sprites = new HashSet<String>();
         var texturePaths = new HashSet<String>();
         var particlePaths = new HashSet<String>();
         int atlasCount = 0;
@@ -48,13 +47,8 @@ class ResourcePackTest {
                     if (path.equals("assets/minecraft/atlases/blocks.json")
                             || path.equals("assets/minecraft/atlases/items.json")) {
                         atlasCount++;
-                        for (var raw : parse(zip.readAllBytes()).getAsJsonArray("sources")) {
-                            var source = raw.getAsJsonObject();
-                            if (!"single".equals(source.get("type").getAsString())) continue;
-                            String id = source.has("sprite") ? source.get("sprite").getAsString()
-                                    : source.get("resource").getAsString();
-                            assertTrue(sprites.add(id), "Duplicate atlas sprite: " + id);
-                        }
+                        assertEquals(0, parse(zip.readAllBytes()).getAsJsonArray("sources").size(),
+                                "Vanilla directory sources load the standard block and item textures: " + path);
                     } else if (path.startsWith("assets/funnel/textures/") && path.endsWith(".png")) {
                         texturePaths.add(path);
                     } else if (path.startsWith("assets/funnel/models/item/") && path.endsWith(".json")) {
@@ -72,10 +66,8 @@ class ResourcePackTest {
             }
         }
         assertEquals(2, atlasCount);
-        for (String id : java.util.List.of("funnel:item/funnel",
-                "funnel:item/funnel_drone_1", "funnel:item/funnel_drone_3", "funnel:item/funnel_drone_4"))
-            assertTrue(sprites.contains(id), "Missing atlas sprite: " + id);
-        assertFalse(sprites.contains("funnel:block/funnel"), "Block sprite is automatically registered by the vanilla blocks atlas");
+        for (String name : java.util.List.of("funnel", "funnel_drone_1", "funnel_drone_3", "funnel_drone_4"))
+            assertTrue(texturePaths.contains("assets/funnel/textures/item/" + name + ".png"), name);
         assertTrue(texturePaths.contains("assets/funnel/textures/block/funnel.png"), "Block texture must remain bundled");
         assertTrue(wanted.isEmpty(), "Missing models: " + wanted);
         assertTrue(texturePaths.containsAll(particlePaths), "Missing particle PNG");
@@ -863,7 +855,7 @@ class ResourcePackTest {
     void qubeleyBitHasLongConicalSilhouetteAndDedicatedTexture() throws Exception {
         try (InputStream stream = getClass().getResourceAsStream("/funnel-pack.zip")) {
             assertNotNull(stream);
-            boolean modelFound = false, textureFound = false, atlasFound = false;
+            boolean modelFound = false, textureFound = false;
             try (ZipInputStream zip = new ZipInputStream(stream)) {
                 ZipEntry entry;
                 while ((entry = zip.getNextEntry()) != null) {
@@ -916,15 +908,10 @@ class ResourcePackTest {
                         assertEquals(64,imageBytes[23]&0xff);
                         textureFound=true;
                     }
-                    else if(path.equals("assets/minecraft/atlases/items.json")) {
-                        String atlas=new String(zip.readAllBytes(), StandardCharsets.UTF_8);
-                        assertTrue(atlas.contains("funnel:item/funnel_drone_3"));
-                        atlasFound=true;
-                    }
                     zip.closeEntry();
                 }
             }
-            assertTrue(modelFound && textureFound && atlasFound);
+            assertTrue(modelFound && textureFound);
         }
     }
 
