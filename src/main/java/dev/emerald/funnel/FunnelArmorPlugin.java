@@ -1,5 +1,7 @@
 package dev.emerald.funnel;
 
+import dev.emerald.funnel.wiki.PlugWikiClient;
+
 import com.sun.net.httpserver.HttpServer;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -234,10 +236,42 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
             getCommand("funnel").setExecutor(this);
             getCommand("funnel").setTabCompleter(this);
         }
+        startWiki();
         getLogger().info("FunnelArmor " + getPluginMeta().getVersion()
                 + " ready. Built-in resource pack SHA1: " + sha1);
     }
+    private PlugWikiClient wiki;
+
+    private void startWiki() {
+        String root = getConfig().getString("wiki-root", "FunnelArmor");
+        if (root == null || root.isBlank()) return;
+        try {
+            wiki = new PlugWikiClient(this, root);
+            wiki.publishResources();
+            getServer().getScheduler().runTask(this, this::updateWiki);
+        } catch (RuntimeException ex) {
+            getLogger().warning("[PlugWiki] 掲載を開始できませんでした: " + ex.getMessage());
+        }
+    }
+
+    private void updateWiki() {
+        if (wiki == null) return;
+        try {
+            if (!wiki.isAvailable()) return;
+            var cfg = getConfig();
+            wiki.putPage("設定一覧", "# ファンネルの設定\n\n共通ビームの設定値です。専用の性能を持つ装備もあります。\n\n"
+                + "| 項目 | 設定値 |\n|:--|--:|\n"
+                + "| ダメージ | " + DamageSettings.read(cfg,"beam.damage",0.5) + " HP |\n"
+                + "| 射程 | " + cfg.getDouble("beam.range",32.0) + " ブロック |\n"
+                + "| 再使用間隔 | " + Math.max(1,cfg.getInt("beam.cooldown-ticks",12)) / 20.0 + " 秒 |\n"
+                + "| フィン先端の開き | " + FinTipAngleSetting.effective(cfg.get("fin-barrier.fin-tip-open-degrees")) + "° |\n");
+        } catch (RuntimeException ex) {
+            getLogger().warning("[PlugWiki] 一覧を更新できませんでした: " + ex.getMessage());
+        }
+    }
+
     @Override public void onDisable() {
+        if (wiki != null) { wiki.close(); wiki = null; }
         if (aerialCombat != null) aerialCombat.stop();
         if (twinBusterCombat != null) twinBusterCombat.stop();
         if (gnSwordCombat != null) gnSwordCombat.stop();
@@ -1891,12 +1925,13 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
                 }
                 getConfig().set("fin-barrier.fin-tip-open-degrees", value);
                 saveConfig();
+                updateWiki();
                 sender.sendMessage("§aフィン先端角度を §f" + value
                         + "° §aに変更・保存しました（展開中のバリアにも反映）。");
             }
             case "reload" -> {
                 if (!FunnelCommandAccess.allowed(sender)) { sender.sendMessage("§c権限がありません。"); return true; }
-                reloadConfig(); startHttp();
+                reloadConfig(); updateWiki(); startHttp();
                 Object raw = getConfig().get("fin-barrier.fin-tip-open-degrees");
                 sender.sendMessage("§a設定を再読み込みしました。フィン先端角度: §f"
                         + FinTipAngleSetting.effective(raw) + "° §7(config: " + raw + ")");

@@ -1,3 +1,5 @@
+# PlugWiki の掲載先。空文字で掲載停止。変更後は再起動。
+wiki-root: FunnelArmor
 # FunnelArmor 日本語設定
 # ダメージはHP（2HP=ハート1個）、距離はブロック、20tick=1秒。
 # /funnel reload で再読込。表示更新周期の変更は再起動。
