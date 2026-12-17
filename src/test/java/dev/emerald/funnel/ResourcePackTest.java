@@ -216,6 +216,7 @@ class ResourcePackTest {
             assertNotNull(stream);
             int checked = 0;
             int aerialAliases = 0;
+            int rifleEffects = 0;
             int aerialExports = 0;
             try (ZipInputStream zip = new ZipInputStream(stream)) {
                 ZipEntry entry;
@@ -404,6 +405,7 @@ class ResourcePackTest {
                         boolean rifleFx = entry.getName().matches(
                                 "assets/funnel/models/item/rifle_fx_(rose|mint|green|cyan)_(beam|flare|ring|impact)[.]json");
                         if (rifleFx) {
+                            rifleEffects++;
                             String name = entry.getName().substring(entry.getName().lastIndexOf('/')+1,
                                     entry.getName().length()-5);
                             assertEquals("funnel:item/" + name, textureId);
@@ -435,7 +437,8 @@ class ResourcePackTest {
                     zip.closeEntry();
                 }
             }
-            assertEquals(73, checked, "Includes the fin barrier and the Heavyarms missile models");
+            assertEquals(16, rifleEffects, "Four rifle sprites for each of four hues");
+            assertEquals(73, checked - rifleEffects, "Includes the fin barrier and the Heavyarms missile models");
             assertEquals(2, aerialAliases, "Generic Aerial controller and legacy bit aliases");
             assertEquals(27, aerialExports, "14 legacy models + 11 live bit-first pieces + idle and blocking v2 shields");
         }
