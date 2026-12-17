@@ -81,7 +81,7 @@ class BrauBroFiringAndFollowTest {
         assertTrue(source.contains("hitCounts.merge("));
         assertTrue(source.contains("BrauBroFirePattern.burstDamage(perBeam, maxBurstDamage,"));
         assertTrue(source.contains("BeamDamage.hit(target, damage, player)"));
-        assertTrue(source.contains("Color.fromRGB(105, 240, 191)"));
+        assertTrue(source.contains("RifleLight.draw(plugin, muzzle, trajectory, visualDistance, RifleLight.Hue.MINT"));
         assertTrue(source.contains("state.extended ? worldOffset(base,"));
         assertFalse(source.contains("launchTargets"));
         assertFalse(source.contains("launchYaws"));
