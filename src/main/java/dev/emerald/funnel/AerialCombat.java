@@ -1,5 +1,8 @@
 package dev.emerald.funnel;
 
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.SwingAnimation;
+
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
@@ -115,7 +118,7 @@ final class AerialCombat implements Listener {
     }
     private boolean isAerial(ItemStack item) {
         return item != null && (item.getType() == Material.LEATHER_HORSE_ARMOR
-                || item.getType() == Material.SHIELD || item.getType() == Material.BOW)
+                || item.getType() == Material.SHIELD || item.getType() == Material.BOW || item.getType() == Material.FEATHER)
                 && item.hasItemMeta() && item.getItemMeta().getPersistentDataContainer()
                 .has(controllerKey, PersistentDataType.BYTE);
     }
@@ -138,19 +141,26 @@ final class AerialCombat implements Listener {
     private ItemStack shieldItem() {
         return formItem(Material.SHIELD, "shield", "aerial_escutcheon", "§bエスカッシャン（GUNDシールド）");
     }
+    // Accept old tagged bows during inventory recovery. New rifles never start vanilla bow use.
+    private boolean isRifle(ItemStack item) {
+        return isAerial(item) && (item.getType() == Material.BOW || item.getType() == Material.FEATHER);
+    }
     private ItemStack rifleItem() {
-        return formItem(Material.BOW, "rifle", "aerial_gunbit_rifle", "§bガンビットライフル");
+        ItemStack rifle = formItem(Material.FEATHER, "rifle", "aerial_gunbit_rifle", "§bガンビットライフル");
+        rifle.setData(DataComponentTypes.INTERACT_ANIMATION,
+                SwingAnimation.swingAnimation().type(SwingAnimation.Animation.NONE).duration(1).build());
+        return rifle;
     }
     private void restoreForms(Player player) {
         var inv = player.getInventory();
         ItemStack[] storage = inv.getStorageContents();
         for (int slot=0;slot<storage.length;slot++) {
             ItemStack item = storage[slot];
-            if (isForm(item, Material.SHIELD) || isForm(item, Material.BOW))
+            if (isForm(item, Material.SHIELD) || isRifle(item))
                 inv.setItem(slot, device());
         }
         ItemStack offhand = inv.getItemInOffHand();
-        if (isForm(offhand, Material.SHIELD) || isForm(offhand, Material.BOW))
+        if (isForm(offhand, Material.SHIELD) || isRifle(offhand))
             inv.setItemInOffHand(device());
     }
     private void retractShield(Player player, State st) {
@@ -176,7 +186,7 @@ final class AerialCombat implements Listener {
             case SHIELD -> List.of(
                 Component.text("§b右クリック長押し: 盾を構えて防御"),
                 Component.text("§e持ち替えキー: 盾を収納"));
-            case BOW -> List.of(
+            case BOW, FEATHER -> List.of(
                 Component.text("§b右クリック: チャージ / 完了後に5発まで射撃"),
                 Component.text("§eしゃがみ＋右クリック: ライフルを収納"),
                 Component.text("§e持ち替えキー: 盾へ変形"));
@@ -340,7 +350,7 @@ final class AerialCombat implements Listener {
     @EventHandler
     public void onDeath(PlayerDeathEvent e) {
         e.getDrops().replaceAll(item -> isForm(item, Material.SHIELD)
-                || isForm(item, Material.BOW) ? device() : item);
+                || isRifle(item) ? device() : item);
         clear(e.getEntity().getUniqueId());
         restoreForms(e.getEntity());
     }
@@ -400,7 +410,7 @@ final class AerialCombat implements Listener {
                 }
             }
             case RIFLE_FIRE -> {
-                if (st.mode != Mode.RIFLE || !isForm(heldMain,Material.BOW)) return;
+                if (st.mode != Mode.RIFLE || !isRifle(heldMain)) return;
                 if (st.rifleChargeUntil >= 0) return;
                 if (tick-st.started < intCfg("assembly-ticks",10,1)) return;
                 if (st.rifleNextShot < 0) {
@@ -411,7 +421,6 @@ final class AerialCombat implements Listener {
                     fireRifle(player,st);
                     st.rifleShots--;
                     st.rifleNextShot = tick + intCfg("rifle-shot-interval-ticks",4,1);
-                    player.swingMainHand();
                     if (st.rifleShots <= 0) {
                         endRifle(player,st);
                     }
@@ -422,7 +431,7 @@ final class AerialCombat implements Listener {
     }
 
     private void endRifle(Player player, State st) {
-        if (isForm(player.getInventory().getItemInMainHand(), Material.BOW))
+        if (isRifle(player.getInventory().getItemInMainHand()))
             player.getInventory().setItemInMainHand(device());
         changeMode(player, st, Mode.FREE);
         restoreForms(player);
@@ -705,7 +714,7 @@ final class AerialCombat implements Listener {
                 clear(id); continue;
             }
             State st=active.get(id);
-            if (st.transitionFrom == null && st.mode==Mode.RIFLE && !isForm(p.getInventory().getItemInMainHand(),Material.BOW)) endRifle(p, st);
+            if (st.transitionFrom == null && st.mode==Mode.RIFLE && !isRifle(p.getInventory().getItemInMainHand())) endRifle(p, st);
             if (st.transitionFrom == null && st.mode==Mode.SHIELD && !isForm(p.getInventory().getItemInMainHand(),Material.SHIELD))
                 retractShield(p, st);
         }

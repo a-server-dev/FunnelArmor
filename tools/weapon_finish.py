@@ -211,3 +211,50 @@ box('Reactor rim',8,8.14,11.39,3.48,3.48,.35,bronze,'z',45)
 box('Reactor window',8,8.14,11.66,2.72,2.72,.29,black,'z',45)
 box('Microwave receiver',8,8.14,11.87,1.86,1.86,.25,cyan,'z',45,True)
 finish()
+
+# RX-style shield. Matching geometry, two hand poses for native shield use.
+for blocking in (False, True):
+    name='hyper_hammer_shield'+('_blocking' if blocking else '')
+    path=assets/f'models/item/{name}.json'
+    pose=json.loads((assets/('models/item/aerial_v2_escutcheon'+('_blocking' if blocking else '')+'.json')).read_text())['display']
+    for key,view in pose.items():
+        if 'hand' in key:
+            view['scale']=[1.28 if blocking else 1.18]*3
+    model={'parent':'minecraft:block/block','ambientocclusion':False,'display':pose,
+           'textures':{'0':'funnel:item/heavy_weapon_palette','particle':'funnel:item/heavy_weapon_palette'}}
+    elements,labels,bb=[],[],None
+    # Surround the sight slot with a continuous faceted rim.
+    for y,h,w in [(6.6,16.4,12.6),(17.25,1.7,12.6),(-2.2,1.2,11.4),
+                  (-3.25,.9,9.6),(18.7,1.2,11.4),(19.6,.6,9.6)]:
+        box('Backing',8,y,8,w,h,1.42,pearl)
+        box('Red plate',8,y,8.82,w-1.48,h,.34,red)
+    for s in (-1,1):
+        box('Sight surround',8+s*4.57,15.6,8,3.46,1.6,1.42,pearl)
+        box('Sight cheek',8+s*4.19,15.6,8.82,2.74,1.6,.34,red)
+        box('Sight frame',8+s*2.96,15.6,9.08,.38,2.1,.24,white)
+        box('White rail',8+s*5.93,8.25,8.79,.86,19.7,.6,white)
+        for y in (-1.22,17.7):
+            box('Fastener',8+s*5.91,y,9.14,.32,.32,.17,gun,'z',45)
+        box('Edge chamfer',8+s*5.27,18.88,8.78,.75,2.59,.64,white,'z',45*s)
+        box('Toe chamfer',8+s*5.27,-2.43,8.78,.75,2.56,.64,white,'z',-45*s)
+        box('Rear stiffener',8+s*4.52,6.4,7.09,.58,14.7,.56,gun)
+        box('Forearm bracket',8+s*1.56,8,6.65,1.07,4.16,1.48,dark)
+        box('Latch',8+s*1.56,8,5.86,.62,2.53,.31,edge)
+    for y in (14.72,16.48):
+        box('Sight lip',8,y,9.11,6.31,.39,.34,white)
+    for y in (-3.43,19.58):
+        box('End rail',8,y,8.86,9.43,.72,.53,white)
+    box('Center spine',8,6.31,7.06,2.21,15.67,.68,gun)
+    box('Handle',8,8,5.66,3.34,.82,.84,black)
+    box('Cross shadow',8,6.28,9.04,1.03,13.92,.19,bronze)
+    box('Cross',8,6.28,9.21,.78,13.85,.24,gold)
+    box('Crossbar',8,7.58,9.25,8.56,.78,.26,gold)
+    for i in range(5):
+        w=3.46-.54*i
+        box('Tapered insignia',8,7.58,9.4+i*.025,w,1.12+.49*i,.11,sun)
+    finish()
+(assets/'items/hyper_hammer_shield.json').write_text(json.dumps({'model':{
+    'type':'minecraft:condition','property':'minecraft:using_item',
+    'on_false':{'type':'minecraft:model','model':'funnel:item/hyper_hammer_shield'},
+    'on_true':{'type':'minecraft:model','model':'funnel:item/hyper_hammer_shield_blocking'}
+}},indent=2)+'\n')

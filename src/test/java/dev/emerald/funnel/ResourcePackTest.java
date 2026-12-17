@@ -386,7 +386,7 @@ class ResourcePackTest {
                             zip.closeEntry();
                             continue;
                         }
-                        if (entry.getName().matches("assets/funnel/models/item/(hyper_hammer_(handle|ball|link)|destiny_(controller|wing_root|wing_outer|wing_inner))\\.json")) {
+                        if (entry.getName().matches("assets/funnel/models/item/(hyper_hammer_(handle|ball|link|shield(_blocking)?)|destiny_(controller|wing_root|wing_outer|wing_inner))\\.json")) {
                             boolean destinyWing=entry.getName().contains("/destiny_wing_");
                             if(destinyWing)assertTrue(model.getAsJsonObject("textures").get("0").getAsString().startsWith("minecraft:block/"));
                             else assertEquals("funnel:item/heavy_weapon_palette",model.getAsJsonObject("textures").get("0").getAsString());
@@ -438,7 +438,7 @@ class ResourcePackTest {
                 }
             }
             assertEquals(16, rifleEffects, "Four rifle sprites for each of four hues");
-            assertEquals(73, checked - rifleEffects, "Includes the fin barrier and the Heavyarms missile models");
+            assertEquals(75, checked - rifleEffects, "Includes the fin barrier and the Heavyarms missile models");
             assertEquals(2, aerialAliases, "Generic Aerial controller and legacy bit aliases");
             assertEquals(27, aerialExports, "14 legacy models + 11 live bit-first pieces + idle and blocking v2 shields");
         }

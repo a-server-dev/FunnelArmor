@@ -1,5 +1,8 @@
 package dev.emerald.funnel;
 
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.SwingAnimation;
+
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
@@ -140,6 +143,7 @@ final class TwinBusterCombat implements Listener {
         }
         boolean dual = plugin.getConfig().getBoolean("twin-buster.enabled", true)
                 && !player.isDead() && weapon(main) && mode(main) == Mode.DUAL;
+        if (dual && quietAttack(main)) player.getInventory().setItemInMainHand(main);
         ItemStack offhand = player.getInventory().getItemInOffHand();
         if (dual && offhand.getType().isAir())
             player.getInventory().setItemInOffHand(virtualLeftRifle.clone());
@@ -169,6 +173,14 @@ final class TwinBusterCombat implements Listener {
 
     ItemStack giftItem() { return newWeapon(); }
 
+    private static boolean quietAttack(ItemStack item) {
+        var animation = item.getData(DataComponentTypes.ATTACK_ANIMATION);
+        if (animation != null && animation.type() == SwingAnimation.Animation.NONE) return false;
+        item.setData(DataComponentTypes.ATTACK_ANIMATION,
+                SwingAnimation.swingAnimation().type(SwingAnimation.Animation.NONE).duration(1).build());
+        return true;
+    }
+
     private ItemStack newWeapon() {
         ItemStack item = new ItemStack(Material.FEATHER);
         ItemMeta meta = item.getItemMeta();
@@ -177,6 +189,7 @@ final class TwinBusterCombat implements Listener {
         meta.getPersistentDataContainer().set(identityKey, PersistentDataType.STRING, UUID.randomUUID().toString());
         applyMode(meta, Mode.DUAL);
         item.setItemMeta(meta);
+        quietAttack(item);
         return item;
     }
 
@@ -260,6 +273,8 @@ final class TwinBusterCombat implements Listener {
             ItemMeta meta = item.getItemMeta();
             applyMode(meta, next);
             item.setItemMeta(meta);
+            if (next == Mode.DUAL) quietAttack(item);
+            else item.resetData(DataComponentTypes.ATTACK_ANIMATION);
             player.getInventory().setItemInMainHand(item);
             syncLeftHand(player);
             modeCooldowns.put(id, TwinBusterTiming.until(now, cfg("mode-switch-ticks", 10)));
@@ -293,9 +308,9 @@ final class TwinBusterCombat implements Listener {
                 || !plugin.getConfig().getBoolean("twin-buster.enabled", true)) return;
         if (!TwinBusterTiming.ready(tick(),
                 modeCooldowns.getOrDefault(player.getUniqueId(), 0L))) return;
-        // Cancel vanilla right-arm swing and animate the left hand instead.
+        // Keep the swing packet as a fallback input without animating either hand.
         event.setCancelled(true);
-        if (shootSide(player, Side.LEFT)) player.swingOffHand();
+        shootSide(player, Side.LEFT);
     }
 
     /** Prevent ordinary sword-like hit damage on top of left-click beam damage. */

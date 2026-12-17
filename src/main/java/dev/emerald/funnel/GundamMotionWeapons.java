@@ -27,6 +27,27 @@ final class GundamMotionWeapons implements Listener {
     private static final int LINKS=16, HAMMER_TICKS=32;
     private final JavaPlugin plugin;
     private final NamespacedKey kind, marker;
+    private final EquipmentOffhand hammerShield;
+
+    private static ItemStack shieldItem() {
+        ItemStack shield = new ItemStack(Material.SHIELD);
+        shield.editMeta(meta -> {
+            meta.setItemModel(new NamespacedKey("funnel", "hyper_hammer_shield"));
+            meta.displayName(Component.text("§cガンダムシールド"));
+            meta.lore(List.of(Component.text("§b右クリック長押し: ガード")));
+            meta.setUnbreakable(true);
+        });
+        return shield;
+    }
+
+    private void syncShield(Player p) {
+        if (p.isDead() || p.getGameMode() == GameMode.SPECTATOR
+                || !enabled("hammer") || !held(p).equals("hammer")) {
+            hammerShield.recoverIfNeeded(p);
+        } else if (p.getInventory().getItemInOffHand().getType().isAir()) {
+            hammerShield.equip(p);
+        }
+    }
     private final Map<UUID,Motion> active=new HashMap<>();
     private final Map<UUID,Motion> idle=new HashMap<>();
     private final Map<UUID,Integer> sequences=new HashMap<>();
@@ -44,15 +65,21 @@ final class GundamMotionWeapons implements Listener {
         int attackMode;
         Motion(String kind,Player p,long start){this.kind=kind;world=p.getWorld().getUID();this.start=start;direction=p.getEyeLocation().getDirection().normalize();}
     }
-    GundamMotionWeapons(JavaPlugin plugin){this.plugin=plugin;kind=new NamespacedKey(plugin,"motion_weapon");marker=new NamespacedKey(plugin,"motion_display");}
+    GundamMotionWeapons(JavaPlugin plugin){this.plugin=plugin;
+        hammerShield=new EquipmentOffhand(plugin,"hammer_offhand_backup","hammer_temporary_shield",shieldItem());
+        kind=new NamespacedKey(plugin,"motion_weapon");marker=new NamespacedKey(plugin,"motion_display");}
     private String held(Player p){ItemStack item=p.getInventory().getItemInMainHand();if(!item.hasItemMeta())return "";String k=item.getItemMeta().getPersistentDataContainer().get(kind,PersistentDataType.STRING);return k!=null&&TYPES.contains(k)?k:"";}
     private ItemStack model(String id){ItemStack i=new ItemStack(Material.LEATHER_HORSE_ARMOR);ItemMeta m=i.getItemMeta();m.setItemModel(new NamespacedKey("funnel",id));m.setUnbreakable(true);i.setItemMeta(m);return i;}
     ItemStack giftItem(String k){
         if(!TYPES.contains(k))throw new IllegalArgumentException(k);
         ItemStack i=model(k.equals("hammer")?"hyper_hammer_handle":"destiny_controller");ItemMeta m=i.getItemMeta();
         m.displayName(Component.text(k.equals("hammer")?"§7ガンダム ハイパーハンマー":"§bデスティニーガンダム 光の翼"));
-        m.lore(List.of(Component.text(k.equals("hammer")?"§e右クリック: 回転投擲 → 横薙ぎ → 叩きつけ → 直線投擲":"§e右クリック: 光の翼を展開して高速突進")));
+        if (k.equals("destiny")) m.lore(List.of(Component.text("§e右クリック: 光の翼を展開して高速突進")));
         m.getPersistentDataContainer().set(kind,PersistentDataType.STRING,k);
+        if (k.equals("hammer")) m.lore(List.of(
+                Component.text("§e左クリック: 回転投擲 → 横薙ぎ → 叩きつけ → 直線投擲"),
+                Component.text("§b右クリック長押し: ガンダムシールドで防御"),
+                Component.text("§7オフハンドが空のとき盾を自動装備")));
         var cd=m.getUseCooldown();cd.setCooldownSeconds(.05f);cd.setCooldownGroup(WeaponCooldowns.key(k));m.setUseCooldown(cd);
         i.setItemMeta(m);return i;
     }
@@ -61,9 +88,10 @@ final class GundamMotionWeapons implements Listener {
     private boolean enabled(String k){return plugin.getConfig().getBoolean("motion-weapons."+k+".enabled",true);}
     void start(){
         for(World w:Bukkit.getWorlds())for(ItemDisplay d:w.getEntitiesByClass(ItemDisplay.class))if(d.getPersistentDataContainer().has(marker,PersistentDataType.BYTE))d.remove();
+        Bukkit.getPluginManager().registerEvents(hammerShield,plugin);
         Bukkit.getPluginManager().registerEvents(this,plugin);task=Bukkit.getScheduler().runTaskTimer(plugin,this::tick,1,1);
     }
-    void stop(){if(task!=null)task.cancel();for(UUID id:new ArrayList<>(active.keySet()))clear(id);for(UUID id:new ArrayList<>(idle.keySet()))clearIdle(id);cooldowns.clear();input.clear();sequences.clear();}
+    void stop(){for(Player p:Bukkit.getOnlinePlayers())hammerShield.restore(p);if(task!=null)task.cancel();for(UUID id:new ArrayList<>(active.keySet()))clear(id);for(UUID id:new ArrayList<>(idle.keySet()))clearIdle(id);cooldowns.clear();input.clear();sequences.clear();}
     private void clearIdle(UUID id){Motion m=idle.remove(id);if(m!=null)for(ItemDisplay d:m.parts)if(d.isValid())d.remove();}
     private void clear(UUID id){Motion m=active.remove(id);if(m!=null)for(ItemDisplay d:m.parts)if(d.isValid())d.remove();}
     private ItemDisplay spawn(Player p,String id){return p.getWorld().spawn(p.getLocation(),ItemDisplay.class,d->{d.setItemStack(model(id));d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);d.setPersistent(false);d.setGravity(false);d.setInvulnerable(true);d.setTeleportDuration(1);d.setInterpolationDuration(1);d.getPersistentDataContainer().set(marker,PersistentDataType.BYTE,(byte)1);});}
@@ -75,9 +103,25 @@ final class GundamMotionWeapons implements Listener {
     private static Location hammerAnchor(Player p){Vector f=forward(p);double side=handSide(p);return p.getLocation().add(0,p.isSneaking()?.88:1.02,0).add(right(f).multiply(side*.36)).add(f.multiply(.46));}
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=false)
     public void interact(PlayerInteractEvent e){
-        Player p=e.getPlayer();String k=held(p);if(k.isEmpty()||e.getHand()!=EquipmentSlot.HAND)return;
-        if(e.getAction()!=Action.RIGHT_CLICK_AIR&&e.getAction()!=Action.RIGHT_CLICK_BLOCK)return;
-        e.setCancelled(true);e.setUseItemInHand(Event.Result.DENY);e.setUseInteractedBlock(Event.Result.DENY);
+        Player p=e.getPlayer();
+        String k=held(p);
+        if(k.isEmpty())return;
+        boolean right=e.getAction()==Action.RIGHT_CLICK_AIR || e.getAction()==Action.RIGHT_CLICK_BLOCK;
+        if (right && k.equals("hammer")) {
+            if (hammerShield.equipped(p)) {
+                e.setUseInteractedBlock(Event.Result.DENY);
+                e.setUseItemInHand(e.getHand()==EquipmentSlot.OFF_HAND ? Event.Result.ALLOW : Event.Result.DENY);
+            }
+            return;
+        }
+        if(e.getHand()!=EquipmentSlot.HAND)return;
+        boolean left=e.getAction()==Action.LEFT_CLICK_AIR || e.getAction()==Action.LEFT_CLICK_BLOCK;
+        if (!(left && k.equals("hammer") || right && k.equals("destiny"))) return;
+        e.setCancelled(true);
+        activate(p,k);
+    }
+
+    private void activate(Player p,String k) {
         if(!enabled(k)||p.isDead()||p.getGameMode()==GameMode.SPECTATOR)return;
         UUID id=p.getUniqueId();long now=Bukkit.getCurrentTick();Long prev=input.put(id,now);if(prev!=null&&now-prev<=5)return;
         Motion current=active.get(id);
@@ -240,12 +284,21 @@ final class GundamMotionWeapons implements Listener {
                 if(m.kind.equals("hammer")){active.remove(id);idle.put(id,m);}else clear(id);
             }}
         for(UUID id:new ArrayList<>(idle.keySet())){Player p=Bukkit.getPlayer(id);if(p==null||!p.isOnline()||p.isDead()||!held(p).equals("hammer")||!enabled("hammer")||active.containsKey(id))clearIdle(id);}
+        for(Player p:Bukkit.getOnlinePlayers())syncShield(p);
         for(Player p:Bukkit.getOnlinePlayers())if(!p.isDead()&&held(p).equals("hammer")&&enabled("hammer")&&!active.containsKey(p.getUniqueId()))idleHammer(p,now);
     }
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
+    public void attack(io.papermc.paper.event.player.PrePlayerAttackEntityEvent event) {
+        Player p=event.getPlayer();
+        if (!held(p).equals("hammer") || !enabled("hammer")) return;
+        event.setCancelled(true);
+        activate(p,"hammer");
+    }
+
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)public void melee(EntityDamageByEntityEvent e){if(e.getDamager() instanceof Player p&&!held(p).isEmpty()&&!applying.contains(p.getUniqueId()))e.setCancelled(true);}
-    @EventHandler public void held(PlayerItemHeldEvent e){clear(e.getPlayer().getUniqueId());clearIdle(e.getPlayer().getUniqueId());}
-    @EventHandler public void quit(PlayerQuitEvent e){clear(e.getPlayer().getUniqueId());clearIdle(e.getPlayer().getUniqueId());}
-    @EventHandler public void death(PlayerDeathEvent e){clear(e.getEntity().getUniqueId());clearIdle(e.getEntity().getUniqueId());}
+    @EventHandler public void held(PlayerItemHeldEvent e){hammerShield.restore(e.getPlayer());clear(e.getPlayer().getUniqueId());clearIdle(e.getPlayer().getUniqueId());}
+    @EventHandler public void quit(PlayerQuitEvent e){hammerShield.restore(e.getPlayer());clear(e.getPlayer().getUniqueId());clearIdle(e.getPlayer().getUniqueId());}
+    @EventHandler public void death(PlayerDeathEvent e){hammerShield.onDeath(e);clear(e.getEntity().getUniqueId());clearIdle(e.getEntity().getUniqueId());}
     @EventHandler public void world(PlayerChangedWorldEvent e){clear(e.getPlayer().getUniqueId());clearIdle(e.getPlayer().getUniqueId());}
     boolean command(CommandSender sender,String[] args){if(sender instanceof Player p){String k=args[0].toLowerCase(Locale.ROOT);long remaining=Math.max(0,cooldowns.getOrDefault(p.getUniqueId(),Map.of()).getOrDefault(k,0L)-Bukkit.getCurrentTick());sender.sendMessage("§b"+k+" §7/ CT "+((remaining+19)/20)+"秒");}else sender.sendMessage("§7/funnel give all [player]");return true;}
 }
