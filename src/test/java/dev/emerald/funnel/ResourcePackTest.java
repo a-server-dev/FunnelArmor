@@ -401,7 +401,16 @@ class ResourcePackTest {
                             checked++;zip.closeEntry();continue;
                         }
                         String textureId = model.getAsJsonObject("textures").get("0").getAsString();
-                        assertTrue(textureId.equals("funnel:item/funnel") ||
+                        boolean rifleFx = entry.getName().matches(
+                                "assets/funnel/models/item/rifle_fx_(rose|mint|green|cyan)_(beam|flare|ring|impact)[.]json");
+                        if (rifleFx) {
+                            String name = entry.getName().substring(entry.getName().lastIndexOf('/')+1,
+                                    entry.getName().length()-5);
+                            assertEquals("funnel:item/" + name, textureId);
+                            assertEquals(textureId, model.getAsJsonObject("textures").get("particle").getAsString());
+                            assertEquals(name.endsWith("_beam") ? 2 : 1, model.getAsJsonArray("elements").size());
+                        }
+                        assertTrue(rifleFx || textureId.equals("funnel:item/funnel") ||
                                 textureId.equals("funnel:block/funnel") ||
                                 textureId.equals("funnel:item/funnel_drone_4") ||
                                 textureId.equals("funnel:item/funnel_drone_1") ||
