@@ -124,7 +124,9 @@ class GundamHeavyWeaponsTest {
     @Test void chargingAndControlsMatchThreeDistinctWeaponTypes() throws Exception {
         String code=Files.readString(Path.of(
             "src/main/java/dev/emerald/funnel/GundamHeavyWeapons.java"));
-        assertTrue(code.contains("ATOMIC.equals(type)&&right"));
+        assertTrue(code.contains("ATOMIC.equals(type)&&left)begin(p,ATOMIC)"));
+        assertTrue(code.contains("if(ATOMIC.equals(type))begin(p,ATOMIC)"));
+        assertFalse(code.contains("ATOMIC.equals(type)&&right)begin"));
         assertTrue(code.contains("MACE.equals(type)&&right"));
         assertTrue(code.contains("SATELLITE.equals(type)"));
         assertTrue(code.contains("if(left||p.isSneaking())toggle(p);"));

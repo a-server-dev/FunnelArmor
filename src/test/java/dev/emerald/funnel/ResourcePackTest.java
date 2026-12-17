@@ -804,14 +804,14 @@ class ResourcePackTest {
                 var guardTranslation = guardPose.getAsJsonArray("translation");
                 // Minecraft mirrors the left hand automatically. Both model slots
                 // shift outward at rest and draw inward when the player guards.
-                assertEquals(thirdPerson ? 5.5 : 4, idleTranslation.get(0).getAsDouble(), .0001);
-                assertEquals(thirdPerson ? 2 : 1, guardTranslation.get(0).getAsDouble(), .0001);
-                assertEquals(thirdPerson ? -1 : -2, idleTranslation.get(1).getAsDouble(), .0001);
-                assertEquals(thirdPerson ? 1 : -.5, guardTranslation.get(1).getAsDouble(), .0001);
-                assertEquals(thirdPerson ? 0 : 1, idleTranslation.get(2).getAsDouble(), .0001);
-                assertEquals(thirdPerson ? 2 : 1.5, guardTranslation.get(2).getAsDouble(), .0001);
-                assertEquals(thirdPerson ? 1.545 : 1.62, idlePose.getAsJsonArray("scale").get(0).getAsDouble(), .0001);
-                assertEquals(thirdPerson ? 1.71 : 1.695, guardPose.getAsJsonArray("scale").get(0).getAsDouble(), .0001);
+                assertEquals(thirdPerson ? 1.4 : 4, idleTranslation.get(0).getAsDouble(), .0001);
+                assertEquals(1, guardTranslation.get(0).getAsDouble(), .0001);
+                assertEquals(thirdPerson ? 2 : -2, idleTranslation.get(1).getAsDouble(), .0001);
+                assertEquals(thirdPerson ? 2.2 : -.5, guardTranslation.get(1).getAsDouble(), .0001);
+                assertEquals(thirdPerson ? -6.2 : 1, idleTranslation.get(2).getAsDouble(), .0001);
+                assertEquals(thirdPerson ? -6.8 : 1.5, guardTranslation.get(2).getAsDouble(), .0001);
+                assertEquals(thirdPerson ? 1.38 : 1.62, idlePose.getAsJsonArray("scale").get(0).getAsDouble(), .0001);
+                assertEquals(thirdPerson ? 1.5 : 1.695, guardPose.getAsJsonArray("scale").get(0).getAsDouble(), .0001);
             }
         }
         // Inventory/fixed previews must not be affected by native hand pose tuning.

@@ -54,7 +54,7 @@ def save():
             if name == "freedom_lupus_rifle":
                 # Grip is at model origin. Barrel runs toward local +Z.
                 first = ([-72, 0, 180], [0, 1.4, 1], 0.86)
-                third = ([-80, 0, 180], [0, 0, 0], 1.02)
+                third = ([-106, 8, 180], [0, 1, -0.75], 1.02)
             elif name == "gp02_atomic_shield":
                 first = ([21, 152 * sign, 0], [0.3, -2.7, -5.4], 0.91)
                 # Minecraft mirrors the X translation for the left hand.

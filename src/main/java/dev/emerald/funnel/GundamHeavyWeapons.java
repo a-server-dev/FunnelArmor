@@ -101,7 +101,7 @@ final class GundamHeavyWeapons implements Listener {
 
     private record Charge(String kind, String itemId, UUID world, HeavyChargeState state) {}
     private final Map<UUID, Long> fireDebounce = new HashMap<>();
-    private final Map<UUID, Long> lastRightInput = new HashMap<>();
+    private final Map<UUID, Long> lastChargeInput = new HashMap<>();
 
     GundamHeavyWeapons(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -139,7 +139,7 @@ final class GundamHeavyWeapons implements Listener {
                 meta.setItemModel(new NamespacedKey("funnel","gp02_atomic_bazooka"));
                 meta.lore(List.of(
                     Component.text("§7保持中: 耐熱シールドをオフハンドに装備"),
-                    Component.text("§e右クリック: 装填開始 / 装填完了後に手動発射"),
+                    Component.text("§e左クリック: 装填開始 / 完了後に再度左クリックで発射"),
                     Component.text("§7着弾: 広範囲に衝撃波と煙")));
             }
             case MACE -> {
@@ -214,6 +214,19 @@ final class GundamHeavyWeapons implements Listener {
                 org.bukkit.attribute.AttributeModifier.Operation.ADD_NUMBER,org.bukkit.inventory.EquipmentSlotGroup.MAINHAND));
     }
 
+    private void updateAtomicLore(Player p) {
+        ItemStack item=p.getInventory().getItemInMainHand();
+        ItemMeta meta=item.getItemMeta();
+        var lore=meta.lore();
+        if(lore==null)return;
+        int index=lore.indexOf(Component.text("§e右クリック: 装填開始 / 装填完了後に手動発射"));
+        if(index<0)return;
+        var updated=new java.util.ArrayList<>(lore);
+        updated.set(index,Component.text("§e左クリック: 装填開始 / 完了後に再度左クリックで発射"));
+        meta.lore(updated);
+        item.setItemMeta(meta);
+    }
+
     private void migrateMace(Player p) {
         ItemStack old=p.getInventory().getItemInMainHand();
         if(!MACE.equals(kind(p)))return;
@@ -239,7 +252,7 @@ final class GundamHeavyWeapons implements Listener {
         for(UUID owner:new ArrayList<>(visuals.keySet())) clear(owner);
         charging.clear();
         fireDebounce.clear();
-        lastRightInput.clear();
+        lastChargeInput.clear();
         cooldownsAtomic.clear();
         cooldownsSatellite.clear();
         cooldownsMaceSlam.clear();
@@ -377,19 +390,25 @@ final class GundamHeavyWeapons implements Listener {
 
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=false)
     public void onInteract(PlayerInteractEvent event) {
-        if(event.getHand()!=EquipmentSlot.HAND)return;
         Action action=event.getAction();
         boolean right=action==Action.RIGHT_CLICK_AIR||action==Action.RIGHT_CLICK_BLOCK;
         boolean left=action==Action.LEFT_CLICK_AIR||action==Action.LEFT_CLICK_BLOCK;
         if(!right&&!left)return;
         Player p=event.getPlayer();
         String type=kind(p);
-        if(type.isEmpty())return;
+        if(right && ATOMIC.equals(type) && enabled(type) && atomicShield.equipped(p)){
+            event.setCancelled(false);
+            event.setUseInteractedBlock(Event.Result.DENY);
+            event.setUseItemInHand(event.getHand()==EquipmentSlot.OFF_HAND
+                ? Event.Result.ALLOW : Event.Result.DENY);
+            return;
+        }
+        if(event.getHand()!=EquipmentSlot.HAND||type.isEmpty())return;
         event.setUseItemInHand(Event.Result.DENY);
         event.setUseInteractedBlock(Event.Result.DENY);
         event.setCancelled(true);
         if(!enabled(type))return;
-        if(ATOMIC.equals(type)&&right)begin(p,ATOMIC);
+        if(ATOMIC.equals(type)&&left)begin(p,ATOMIC);
         else if(MACE.equals(type)&&right) {
             if(p.isSneaking())pileBunker(p);
             else slam(p);
@@ -406,7 +425,8 @@ final class GundamHeavyWeapons implements Listener {
         Player p=event.getPlayer();
         String type=kind(p);
         if(type.isEmpty()||!enabled(type))return;
-        if(SATELLITE.equals(type))toggle(p);
+        if(ATOMIC.equals(type))begin(p,ATOMIC);
+        else if(SATELLITE.equals(type))toggle(p);
         else if(MACE.equals(type) && Bukkit.getCurrentTick()%3==0) {
             Location tip=p.getEyeLocation().add(p.getEyeLocation()
                 .getDirection().multiply(1.5));
@@ -438,7 +458,7 @@ final class GundamHeavyWeapons implements Listener {
     private void begin(Player p,String kind) {
         UUID id=p.getUniqueId();
         long now=Bukkit.getCurrentTick();
-        Long previousInput=lastRightInput.put(id,now);
+        Long previousInput=lastChargeInput.put(id,now);
         // The vanilla client repeats right-click while the button is held.
         // A gap prevents that stream from firing as soon as charging completes.
         boolean freshClick=previousInput==null||now-previousInput>5;
@@ -521,7 +541,10 @@ final class GundamHeavyWeapons implements Listener {
         for(Player p:Bukkit.getOnlinePlayers()) {
             if(!p.isDead())migrateMace(p);
             String k=kind(p);
-            if (!p.isDead() && ATOMIC.equals(k) && enabled(k)) atomicShield.equip(p);
+            if (!p.isDead() && ATOMIC.equals(k) && enabled(k)) {
+                if(now%20==0)updateAtomicLore(p);
+                atomicShield.equip(p);
+            }
             else if (!p.isDead()) atomicShield.recoverIfNeeded(p);
             if(!k.isEmpty()&&!p.isDead()&&enabled(k)&&!k.equals(MACE)) {
                 ensureVisuals(p,k);
@@ -540,7 +563,7 @@ final class GundamHeavyWeapons implements Listener {
             }
             if(c.state.ready()){
                 if(now%20==0)p.sendActionBar(Component.text(ATOMIC.equals(c.kind)
-                    ?"§a核弾頭装填完了"
+                    ?"§a核弾頭装填完了 §e左クリックで発射"
                     :"§a充填完了（残り "+c.state.shots()+" / 3 発）"));
                 continue;
             }
@@ -554,7 +577,7 @@ final class GundamHeavyWeapons implements Listener {
             if(c.state.advance()){
                 p.getWorld().playSound(p.getLocation(),Sound.BLOCK_BEACON_ACTIVATE,1.1f,1.5f);
                 p.sendActionBar(Component.text(ATOMIC.equals(c.kind)
-                    ?"§a核弾頭装填完了"
+                    ?"§a核弾頭装填完了 §e左クリックで発射"
                     :"§a充填完了（残り 3 / 3 発）"));
             }else if(now%5==0){
                 p.sendActionBar(Component.text("§e"+(ATOMIC.equals(c.kind)
@@ -939,7 +962,7 @@ final class GundamHeavyWeapons implements Listener {
     private void clear(UUID playerId) {
         charging.remove(playerId);
         fireDebounce.remove(playerId);
-        lastRightInput.remove(playerId);
+        lastChargeInput.remove(playerId);
         Visuals v=visuals.remove(playerId);
         if(v==null)return;
         if(v.shield!=null&&v.shield.isValid())v.shield.remove();

@@ -1,4 +1,4 @@
-"""Project panel art onto both skins of the assembled shield before detaching its bits."""
+"""Project panel art onto the outer skin of the assembled shield before detaching its bits."""
 from pathlib import Path
 import json,subprocess
 from PIL import Image,ImageDraw
@@ -46,7 +46,11 @@ for id,count in enumerate([45,20,20,54,22,22,96,96,65,23,23],1):
     for e in group:
         f=e['faces']
         u,v=f['north']['uv'][:2]
-        if v>=11: continue
+        # The grip is on -Z. Restore the original armor swatch even on
+        # models that previously had printed panels on both faces.
+        if v>=11:
+            f['north']['uv']=f['down']['uv'][:]
+            continue
         r,g,b,_=im.getpixel((int(u*64),int(v*64)))
         if r>215 and b>210: k=3 if id in (4,9) else 0
         elif b>140 and r<80: k=1
@@ -57,9 +61,10 @@ for id,count in enumerate([45,20,20,54,22,22,96,96,65,23,23],1):
         x0,x1=coords(0)
         y0,y1=coords(1)
         uv=[round(n,5) for n in (4*k+.1+3.8*x0,11.35+4.5*(1-y1),4*k+.1+3.8*x1,11.35+4.5*(1-y0))]
-        # Retain the unbroken white leading face of each blue-edged lower fin.
-        if id not in (7,8) or f['east']==f['west']:
-            f['north']['uv']=uv
         f['south']['uv']=uv
+# Grip midpoint (8,12.52,6.5), printed face toward +Z.
+for hand in ('lefthand','righthand'):
+    pose=model['display']['thirdperson_'+hand]
+    pose.update(rotation=[-90,24,180],translation=[1.4,2,-6.2],scale=[1.38]*3)
 path.write_text(json.dumps(model,separators=(',',':'))+'\n')
 subprocess.run(['node','tools/generate_aerial_bit_first.mjs'],cwd=base,check=True)
