@@ -480,11 +480,7 @@ final class TwinBusterCombat implements Listener {
         if (heavy) {
             powerBeam(world, muzzle, direction, length, radius, obstacle != null);
         } else {
-            Particle.DustOptions dust = new Particle.DustOptions(color, 1.6f);
-            for (double d = 0; d <= length; d += .35) {
-                Location at = muzzle.clone().add(direction.clone().multiply(d));
-                world.spawnParticle(Particle.DUST, at, 2, .06, .06, .06, 0, dust);
-            }
+            RifleLight.draw(plugin, muzzle, direction, length, RifleLight.Hue.CYAN, .24f);
             Location tip = muzzle.clone().add(direction.clone().multiply(length));
             world.spawnParticle(Particle.END_ROD, tip, 8, .23, .23, .23, .03);
         }

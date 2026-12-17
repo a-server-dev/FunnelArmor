@@ -383,7 +383,7 @@ final class GundamFieldEquipment implements Listener {
             fireDendrobium(player);
         } else {
             fireMountedShot(player, mounts.weaponPort(player, 4.19, 17.49, 28.69),
-                    mountNumber("waverider.rifle-range",36,0.1,256), mountDamage("waverider.rifle-damage",4), Color.fromRGB(255, 117, 191), true, mountNumber("waverider.rifle-hit-radius",0.22,0.01,8));
+                    mountNumber("waverider.rifle-range",36,0.1,256), mountDamage("waverider.rifle-damage",4), Color.fromRGB(255, 117, 191), true, mountNumber("waverider.rifle-hit-radius",0.22,0.01,8), RifleLight.Hue.ROSE);
         }
     }
 
@@ -401,7 +401,7 @@ final class GundamFieldEquipment implements Listener {
             double[] ports={4.2,11.8};
             for (int i=0;i<mountTicks("waverider.vulcan-shots",2,1,32);i++)
                 fireMountedShot(player, mounts.weaponPort(player, ports[i%ports.length], 11.63, 15.44),
-                        mountNumber("waverider.vulcan-range",18,0.1,256), mountDamage("waverider.vulcan-damage",1.6), Color.fromRGB(255, 210, 90), false, mountNumber("waverider.vulcan-hit-radius",0.22,0.01,8));
+                        mountNumber("waverider.vulcan-range",18,0.1,256), mountDamage("waverider.vulcan-damage",1.6), Color.fromRGB(255, 210, 90), false, mountNumber("waverider.vulcan-hit-radius",0.22,0.01,8), null);
         }
     }
 
@@ -587,7 +587,7 @@ final class GundamFieldEquipment implements Listener {
     }
 
     private void fireDendrobium(Player player) {
-        fireMountedShot(player, mounts.cannonMuzzle(player), mountNumber("dendrobium.cannon-range",42,0.1,256), mountDamage("dendrobium.cannon-damage",6), Color.fromRGB(244, 156, 255), true, mountNumber("dendrobium.cannon-hit-radius",0.22,0.01,8));
+        fireMountedShot(player, mounts.cannonMuzzle(player), mountNumber("dendrobium.cannon-range",42,0.1,256), mountDamage("dendrobium.cannon-damage",6), Color.fromRGB(244, 156, 255), true, mountNumber("dendrobium.cannon-hit-radius",0.22,0.01,8), null);
     }
 
     private Vector mountedAim(Player player, double range) {
@@ -596,10 +596,10 @@ final class GundamFieldEquipment implements Listener {
         return sight == null ? eye.toVector().add(eye.getDirection().multiply(range)) : sight.getHitPosition();
     }
 
-    private void fireMountedShot(Player player, Location muzzle, double range, double damage, Color color, boolean energy, double hitRadius) {
+    private void fireMountedShot(Player player, Location muzzle, double range, double damage, Color color, boolean energy, double hitRadius, RifleLight.Hue hue) {
         Vector direction = mountedAim(player, range).subtract(muzzle.toVector());
         if (direction.lengthSquared() < .01) direction = player.getEyeLocation().getDirection();
-        shoot(player, muzzle, direction.normalize(), range, damage, color, energy,hitRadius);
+        shoot(player, muzzle, direction.normalize(), range, damage, color, energy,hitRadius,hue);
     }
 
     private void fireSalvo(Player player) {
@@ -629,18 +629,25 @@ final class GundamFieldEquipment implements Listener {
 
     private void shoot(Player player, double range, double damage, Color color, boolean energyBeam) {
         Location eye = player.getEyeLocation();
-        shoot(player, eye, eye.getDirection(), range, damage, color, energyBeam,.22);
+        shoot(player, eye, eye.getDirection(), range, damage, color, energyBeam,.22,energyBeam ? RifleLight.Hue.GREEN : null);
     }
 
     private void shoot(Player player, Location origin, Vector direction, double range,
-                       double damage, Color color, boolean energyBeam, double hitRadius) {
+                       double damage, Color color, boolean energyBeam, double hitRadius, RifleLight.Hue hue) {
         var hit = player.getWorld().rayTrace(origin, direction, range, FluidCollisionMode.NEVER,
                 true, hitRadius, entity -> shotTarget(player, entity));
         double length = hit == null ? range : hit.getHitPosition().distance(origin.toVector());
-        var dust = new Particle.DustOptions(color, range > 10 ? 1.2f : 1.7f);
-        for (double x = .35; x <= length; x += .55)
-            player.getWorld().spawnParticle(Particle.DUST, origin.clone().add(direction.clone().multiply(x)),
-                    1, 0, 0, 0, 0, dust);
+        if (hue != null) {
+            // Keep eye-origin shots clear of the shooter's camera.
+            double skip = Math.min(length, .45);
+            RifleLight.draw(plugin, origin.clone().add(direction.clone().multiply(skip)),
+                    direction, length - skip, hue, .20f);
+        } else {
+            var dust = new Particle.DustOptions(color, range > 10 ? 1.2f : 1.7f);
+            for (double x = .35; x <= length; x += .55)
+                player.getWorld().spawnParticle(Particle.DUST, origin.clone().add(direction.clone().multiply(x)),
+                        1, 0, 0, 0, 0, dust);
+        }
         if (damage > 0 && hit != null && hit.getHitEntity() instanceof LivingEntity target) {
             if (energyBeam) BeamDamage.hit(target, damage, player);
             else target.damage(damage, player);

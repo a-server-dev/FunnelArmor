@@ -271,6 +271,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
     }
 
     @Override public void onDisable() {
+        RifleLight.clear();
         if (wiki != null) { wiki.close(); wiki = null; }
         if (aerialCombat != null) aerialCombat.stop();
         if (twinBusterCombat != null) twinBusterCombat.stop();

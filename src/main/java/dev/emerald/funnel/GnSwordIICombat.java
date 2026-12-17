@@ -293,17 +293,8 @@ final class GnSwordIICombat implements Listener {
             try { BeamDamage.hit(mob, damage, player); }
             finally { internalDamage.remove(player.getUniqueId()); }
         }
-        var particle = new Particle.DustOptions(Color.fromRGB(65, 213, 182),
-                mode.combined() ? 1.9f : 1.2f);
-        for (double distance = 0; distance < length; distance += mode.combined() ? .6 : .40) {
-            Location at = start.clone().add(direction.clone().multiply(distance));
-            world.spawnParticle(Particle.DUST, at, mode.combined() ? 3 : 1,
-                    mode.combined() ? .27 : .03,
-                    mode.combined() ? .27 : .03,
-                    mode.combined() ? .27 : .03, 0, particle);
-            if (mode.combined() && distance >= 3 && ((int)(distance * 10)) % 40 < 6)
-                world.spawnParticle(Particle.END_ROD, at, 1, .09, .09, .09, .01);
-        }
+        RifleLight.draw(plugin, start, direction, length, RifleLight.Hue.MINT,
+                mode.combined() ? .46f : .18f);
         Location impact = start.clone().add(direction.clone().multiply(length));
         world.spawnParticle(Particle.ELECTRIC_SPARK, impact, 8, .2, .2, .2, .04);
         world.playSound(player.getLocation(), Sound.ENTITY_GUARDIAN_ATTACK, .8f,

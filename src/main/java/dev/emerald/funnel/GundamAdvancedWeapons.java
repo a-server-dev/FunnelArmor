@@ -800,7 +800,9 @@ final class GundamAdvancedWeapons implements Listener {
                 new Particle.DustOptions(Color.fromRGB(255,248,196),.75f));
             return;
         }
-        if (tracer == FreedomTracer.RAIL) {
+        if (tracer == FreedomTracer.RIFLE) {
+            RifleLight.draw(plugin, muzzle, d, length, RifleLight.Hue.GREEN, .19f);
+        } else if (tracer == FreedomTracer.RAIL) {
             // A thin gold tracer and isolated white impact sparks.
             for (double x = 0; x <= length; x += .72) {
                 Location point = muzzle.clone().add(d.clone().multiply(x));
