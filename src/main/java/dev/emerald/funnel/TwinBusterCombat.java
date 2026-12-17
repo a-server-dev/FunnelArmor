@@ -482,7 +482,7 @@ final class TwinBusterCombat implements Listener {
         } else {
             RifleLight.draw(plugin, muzzle, direction, length, RifleLight.Hue.CYAN, .24f, obstacle != null);
             Location tip = muzzle.clone().add(direction.clone().multiply(length));
-            world.spawnParticle(Particle.END_ROD, tip, 8, .23, .23, .23, .03);
+            if (obstacle != null) world.spawnParticle(Particle.END_ROD, tip, 8, .23, .23, .23, .03);
         }
         Vector middle = muzzle.toVector().add(direction.clone().multiply(length / 2));
         Vector start = muzzle.toVector();
@@ -500,6 +500,7 @@ final class TwinBusterCombat implements Listener {
             Vector closest = direction.clone().multiply(projected);
             if (fromStart.subtract(closest).lengthSquared()
                     > Math.pow(radius + living.getWidth() * .5, 2)) continue;
+            if (!heavy) RifleLight.burst(plugin, muzzle, direction, projected, RifleLight.Hue.CYAN, .24f);
             hit.add(living.getUniqueId());
             if (damage <= 0) continue;
             UUID owner = shooter.getUniqueId();

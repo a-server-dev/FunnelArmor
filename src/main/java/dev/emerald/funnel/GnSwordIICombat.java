@@ -297,7 +297,7 @@ final class GnSwordIICombat implements Listener {
         RifleLight.draw(plugin, start, direction, length, RifleLight.Hue.MINT,
                 mode.combined() ? .46f : .18f, entity != null || wall != null);
         Location impact = start.clone().add(direction.clone().multiply(length));
-        world.spawnParticle(Particle.ELECTRIC_SPARK, impact, 8, .2, .2, .2, .04);
+        if (wall != null || entity != null) world.spawnParticle(Particle.ELECTRIC_SPARK, impact, 8, .2, .2, .2, .04);
         world.playSound(player.getLocation(), Sound.ENTITY_GUARDIAN_ATTACK, .8f,
                 mode.combined() ? .63f : 1.35f);
     }

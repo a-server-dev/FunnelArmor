@@ -31,11 +31,15 @@ final class RifleLight {
                 new Matrix4f().scaling(.01f), 3);
         layer(plugin, origin, key+"ring", false, transform(axis,1,size*.23f),
                 transform(axis,1,size*1.45f), 4);
-        if (impact) {
-            Location tip = origin.clone().add(axis.clone().multiply(Math.max(0,length-.06)));
-            layer(plugin, tip, key+"impact", true, new Matrix4f().scaling(size*.62f),
-                    new Matrix4f().scaling(size*2.25f), 5);
-        }
+        if (impact) burst(plugin, origin, axis, length, hue, width);
+    }
+
+    static void burst(JavaPlugin plugin, Location origin, Vector axis, double length, Hue hue, float width) {
+        Location tip = origin.clone().add(axis.clone().multiply(Math.max(0,length-.06)));
+        float size = Math.min(1.6f, width*5);
+        String model = "rifle_fx_" + hue.name().toLowerCase(Locale.ROOT) + "_impact";
+        layer(plugin, tip, model, true, new Matrix4f().scaling(size*.62f),
+                new Matrix4f().scaling(size*2.25f), 5);
     }
 
     static Matrix4f transform(Vector axis, double length, float width) {

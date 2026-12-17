@@ -820,7 +820,7 @@ final class GundamAdvancedWeapons implements Listener {
             }
         }
         w.spawnParticle(Particle.FLASH,muzzle,1,0,0,0,0,color);
-        w.spawnParticle(Particle.ELECTRIC_SPARK,muzzle.clone().add(d.multiply(length)),5,.10,.10,.10,.02);
+        if (tracer != FreedomTracer.RIFLE || impact) w.spawnParticle(Particle.ELECTRIC_SPARK,muzzle.clone().add(d.multiply(length)),5,.10,.10,.10,.02);
     }
     boolean command(CommandSender sender,String[] args){
         String k=args[0].toLowerCase(Locale.ROOT);
