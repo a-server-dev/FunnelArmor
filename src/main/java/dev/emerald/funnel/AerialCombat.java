@@ -624,7 +624,7 @@ final class AerialCombat implements Listener {
         if (muzzle.distanceSquared(end) > 0 && muzzle.toVector().subtract(eye.toVector())
                 .dot(dir) >= eye.distance(end)) muzzle = eye;
         Vector shot = end.toVector().subtract(muzzle.toVector());
-        RifleLight.draw(plugin, muzzle, shot, shot.length(), RifleLight.Hue.CYAN, .18f);
+        RifleLight.draw(plugin, muzzle, shot, shot.length(), RifleLight.Hue.CYAN, .18f, victim != null || blocks != null);
         p.getWorld().spawnParticle(Particle.END_ROD,end,4,.1,.1,.1,.02);
         p.getWorld().playSound(muzzle,Sound.ENTITY_GUARDIAN_ATTACK,.32f,1.9f);
         if (victim != null) BeamDamage.hit(victim, dblCfg("rifle-damage", 1.5, .01),p);

@@ -1,79 +1,82 @@
 package dev.emerald.funnel;
 
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
-import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Material;
-import org.bukkit.Particle;
-import org.bukkit.entity.BlockDisplay;
+import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Display;
+import org.bukkit.entity.ItemDisplay;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.util.Vector;
 import org.joml.Matrix4f;
 
-/** Short-lived visual only. Callers supply the already clipped hitscan segment. */
+/** Models are centered on the item origin, with local Z along the shot. */
 final class RifleLight {
-    private static final Set<BlockDisplay> active = new HashSet<>();
+    private static final Set<ItemDisplay> active = new HashSet<>();
+    enum Hue { ROSE, GREEN, CYAN, MINT }
 
-    enum Hue {
-        ROSE(Material.PINK_STAINED_GLASS, 0xff369d),
-        GREEN(Material.LIME_STAINED_GLASS, 0x49ff80),
-        CYAN(Material.LIGHT_BLUE_STAINED_GLASS, 0x43ceff),
-        MINT(Material.CYAN_STAINED_GLASS, 0x34ffbf);
-
-        final Material glass;
-        final Color color;
-        Hue(Material glass, int rgb) {
-            this.glass = glass;
-            color = Color.fromRGB(rgb);
-        }
-    }
-
-    static void draw(JavaPlugin plugin, Location origin, Vector direction, double length, Hue hue, float width) {
+    static void draw(JavaPlugin plugin, Location origin, Vector direction, double length,
+                     Hue hue, float width, boolean impact) {
         if (length < .04 || direction.lengthSquared() < 1e-8) return;
         Vector axis = direction.clone().normalize();
         Location center = origin.clone().add(axis.clone().multiply(length / 2));
-        center.setYaw(0);
-        center.setPitch(0);
-        layer(plugin, center, axis, length, width, hue.glass, 3);
-        layer(plugin, center, axis, length, width * .42f, Material.WHITE_CONCRETE, 2);
-
-        var trail = new Particle.DustTransition(Color.WHITE, hue.color, .78f);
-        double spread = width * .36;
-        for (double x = .2; x < length; x += .66) {
-            Location point = origin.clone().add(axis.clone().multiply(x));
-            origin.getWorld().spawnParticle(Particle.DUST_COLOR_TRANSITION, point,
-                    2, spread, spread, spread, 0, trail);
+        String key = "rifle_fx_" + hue.name().toLowerCase(Locale.ROOT) + "_";
+        float size = Math.min(1.6f, width * 5);
+        layer(plugin, center, key+"beam", false, transform(axis,length,width*3.6f),
+                transform(axis,length,width*.04f), 4);
+        layer(plugin, origin, key+"flare", true, new Matrix4f().scaling(size),
+                new Matrix4f().scaling(.01f), 3);
+        layer(plugin, origin, key+"ring", false, transform(axis,1,size*.23f),
+                transform(axis,1,size*1.45f), 4);
+        if (impact) {
+            Location tip = origin.clone().add(axis.clone().multiply(Math.max(0,length-.06)));
+            layer(plugin, tip, key+"impact", true, new Matrix4f().scaling(size*.62f),
+                    new Matrix4f().scaling(size*2.25f), 5);
         }
     }
 
     static Matrix4f transform(Vector axis, double length, float width) {
-        // Use another up vector for near-vertical shots.
         boolean vertical = Math.abs(axis.getY()) > .99;
         return new Matrix4f().rotationTowards((float)axis.getX(), (float)axis.getY(),
                 (float)axis.getZ(), vertical ? 1 : 0, vertical ? 0 : 1, 0)
-                .scale(width, width, (float)length).translate(-.5f, -.5f, -.5f);
+                .scale(width, width, (float)length);
     }
 
-    private static void layer(JavaPlugin plugin, Location center, Vector axis, double length,
-                              float width, Material material, int ticks) {
-        BlockDisplay display = center.getWorld().spawn(center, BlockDisplay.class, d -> {
+    private static void layer(JavaPlugin plugin, Location location, String model, boolean billboard,
+                              Matrix4f start, Matrix4f end, int ticks) {
+        Location at = location.clone();
+        at.setYaw(0);
+        at.setPitch(0);
+        ItemStack sprite = new ItemStack(Material.PAPER);
+        sprite.editMeta(meta -> meta.setItemModel(new NamespacedKey("funnel", model)));
+        ItemDisplay display = at.getWorld().spawn(at, ItemDisplay.class, d -> {
             d.setPersistent(false);
             d.setGravity(false);
-            d.setBlock(material.createBlockData());
+            d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
+            d.setItemStack(sprite);
+            if (billboard) d.setBillboard(Display.Billboard.CENTER);
             d.setBrightness(new Display.Brightness(15, 15));
-            d.setTransformationMatrix(transform(axis, length, width));
+            d.setTransformationMatrix(start);
         });
         active.add(display);
-        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+        var scheduler = plugin.getServer().getScheduler();
+        scheduler.runTaskLater(plugin, () -> {
+            if (!display.isValid()) return;
+            display.setInterpolationDelay(0);
+            display.setInterpolationDuration(ticks);
+            display.setTransformationMatrix(end);
+        }, 1);
+        scheduler.runTaskLater(plugin, () -> {
             active.remove(display);
             display.remove();
-        }, ticks);
+        }, ticks+1);
     }
 
     static void clear() {
-        active.forEach(BlockDisplay::remove);
+        active.forEach(ItemDisplay::remove);
         active.clear();
     }
 }

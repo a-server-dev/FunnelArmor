@@ -648,7 +648,7 @@ final class GundamFieldEquipment implements Listener {
                         .add(down.multiply(Math.min(.22, length * .2)));
             }
             Vector shot = origin.toVector().add(direction.clone().multiply(length)).subtract(muzzle.toVector());
-            RifleLight.draw(plugin, muzzle, shot, shot.length(), hue, .20f);
+            RifleLight.draw(plugin, muzzle, shot, shot.length(), hue, .20f, hit != null);
         } else {
             var dust = new Particle.DustOptions(color, range > 10 ? 1.2f : 1.7f);
             for (double x = .35; x <= length; x += .55)

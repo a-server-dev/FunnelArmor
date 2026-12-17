@@ -764,9 +764,10 @@ final class GundamAdvancedWeapons implements Listener {
         if(d.lengthSquared()<.001)d=p.getEyeLocation().getDirection();d.normalize();
         RayTraceResult wall=w.rayTraceBlocks(muzzle,d,range,FluidCollisionMode.NEVER,true);
         double length=wall==null?range:muzzle.toVector().distance(wall.getHitPosition());
+        boolean impact = wall != null;
         if(length>.001){
             RayTraceResult contact=w.rayTraceEntities(muzzle,d,length,.19,e->targetable(e,p));
-            if(contact!=null){length=muzzle.toVector().distance(contact.getHitPosition());
+            if(contact!=null){impact=true;length=muzzle.toVector().distance(contact.getHitPosition());
                 if(contact.getHitEntity() instanceof LivingEntity l&&hit.add(l.getUniqueId())){
                     // Only Heavyarms uses the non-glowing beam branch. Bypass
                     // existing hurt resistance for this hit, without disabling
@@ -801,7 +802,7 @@ final class GundamAdvancedWeapons implements Listener {
             return;
         }
         if (tracer == FreedomTracer.RIFLE) {
-            RifleLight.draw(plugin, muzzle, d, length, RifleLight.Hue.GREEN, .19f);
+            RifleLight.draw(plugin, muzzle, d, length, RifleLight.Hue.GREEN, .19f, impact);
         } else if (tracer == FreedomTracer.RAIL) {
             // A thin gold tracer and isolated white impact sparks.
             for (double x = 0; x <= length; x += .72) {

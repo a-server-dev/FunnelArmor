@@ -303,8 +303,9 @@ final class GnSwordCombat implements Listener {
             try { BeamDamage.hit(mob, damage, player); }
             finally { internalDamage.remove(player.getUniqueId()); }
         }
+        if (entity != null) length = Math.min(length, entity.getHitPosition().distance(start.toVector()));
         RifleLight.draw(plugin, start, direction, length, RifleLight.Hue.MINT,
-                mode.combined() ? .46f : .18f);
+                mode.combined() ? .46f : .18f, entity != null || wall != null);
         Location impact = start.clone().add(direction.clone().multiply(length));
         world.spawnParticle(Particle.ELECTRIC_SPARK, impact, 8, .2, .2, .2, .04);
         world.playSound(player.getLocation(), Sound.ENTITY_GUARDIAN_ATTACK, .8f,
