@@ -260,7 +260,7 @@ class ResourcePackTest {
                             boolean combined = entry.getName().contains("_combined");
                             boolean oneHand = entry.getName().contains("dual_left")
                                     || entry.getName().contains("dual_right");
-                            assertEquals(oneHand ? 67 : combined ? 141 : 134,
+                            assertEquals(oneHand ? 99 : combined ? 205 : 198,
                                     model.getAsJsonArray("elements").size());
                             for (var element : model.getAsJsonArray("elements"))
                                 for (var face : element.getAsJsonObject().getAsJsonObject("faces").entrySet())
@@ -679,7 +679,7 @@ class ResourcePackTest {
         JsonObject rifle = found.get("aerial_gunbit_rifle.json");
         assertEquals(681, shield.getAsJsonArray("elements").size(),
                 "Escutcheon must preserve the approved outline using fine cross-section elements");
-        assertEquals(540, rifle.getAsJsonArray("elements").size(), "Rifle has mirrored geometry on both sides");
+        assertEquals(127, rifle.getAsJsonArray("elements").size(), "Rifle has mirrored geometry on both sides");
         assertNotNull(shield.getAsJsonObject("display").getAsJsonObject("firstperson_lefthand"));
         assertNotNull(shield.getAsJsonObject("display").getAsJsonObject("thirdperson_lefthand"));
         assertNotNull(rifle.getAsJsonObject("display").getAsJsonObject("firstperson_righthand"));
