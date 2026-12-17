@@ -140,12 +140,27 @@ class GundamAdvancedWeaponsTest {
         for(String mode:List.of("firstperson","thirdperson")){
             for(String hand:List.of("left","right")){
                 var rotation=display.getAsJsonObject(mode+"_"+hand+"hand").getAsJsonArray("rotation");
-                assertEquals(65,rotation.get(0).getAsInt());
-                assertEquals(hand.equals("left")?-15:15,rotation.get(1).getAsInt());
+                boolean first=mode.equals("firstperson");
+                assertEquals(first?23:65,rotation.get(0).getAsInt());
+                assertEquals((hand.equals("left")?-1:1)*(first?19:15),rotation.get(1).getAsInt());
+                var scale=display.getAsJsonObject(mode+"_"+hand+"hand").getAsJsonArray("scale");
+                for(var value:scale) assertEquals(first?1.04:1.24,value.getAsDouble(),.0001);
                 assertEquals(0,rotation.get(2).getAsInt());
             }
         }
         assertEquals(180,display.getAsJsonObject("fixed").getAsJsonArray("rotation").get(1).getAsInt());
+    }
+    @Test void handheldModelsAreVisibleInBothHands() throws Exception {
+        for (String id:List.of("gp02_atomic_shield","freedom_lupus_rifle")) {
+            var display=JsonParser.parseString(Files.readString(Path.of("resourcepack/assets/funnel/models/item",id+".json")))
+                    .getAsJsonObject().getAsJsonObject("display");
+            for(String mode:List.of("firstperson","thirdperson")){
+                for(String hand:List.of("left","right")){
+                    var pose=display.getAsJsonObject(mode+"_"+hand+"hand");
+                    for(var value:pose.getAsJsonArray("scale"))assertTrue(value.getAsDouble()>=.8,id);
+                }
+            }
+        }
     }
     @Test void epyonUsesActualShieldAndPersistentOffhandEscrow() throws Exception{
         String code=Files.readString(Path.of("src/main/java/dev/emerald/funnel/EpyonOffhand.java"));
