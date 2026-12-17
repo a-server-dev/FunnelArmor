@@ -3,54 +3,107 @@ package dev.emerald.funnel;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.util.Transformation;
 import org.bukkit.util.Vector;
-import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
-/** Models are centered on the item origin, with local Z along the shot. */
+/** Visual timing is independent of the already resolved hitscan. */
 final class RifleLight {
     private static final Set<ItemDisplay> active = new HashSet<>();
-    enum Hue { ROSE, GREEN, CYAN, MINT }
+    private static final int ARRIVAL = 4;
+
+    enum Hue {
+        ROSE(0xff398c), GREEN(0x35ff75), CYAN(0x36cdff), MINT(0x24ffbf);
+        final int rgb;
+        Hue(int rgb) { this.rgb = rgb; }
+        String model(String part) {
+            return "rifle_fx_" + name().toLowerCase(Locale.ROOT) + "_" + part;
+        }
+    }
+
+    // The entity stays at the muzzle. Moving the center by half the length
+    // keeps the near end fixed even during client-side interpolation.
+    static Transformation segment(Vector axis, double length, float width) {
+        Vector3f dir = new Vector3f((float)axis.getX(), (float)axis.getY(), (float)axis.getZ());
+        Quaternionf rotation = new Quaternionf().rotationTo(new Vector3f(0,0,1), dir);
+        return new Transformation(dir.mul((float)length / 2), rotation,
+                new Vector3f(width, width, length == 0 ? 1f : (float)length), new Quaternionf());
+    }
+
+    private static Transformation flare(float size) {
+        // Billboard rotation also rotates local translations. Moving flares
+        // use a world-space teleport instead.
+        return new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(size), new Quaternionf());
+    }
 
     static void draw(JavaPlugin plugin, Location origin, Vector direction, double length,
                      Hue hue, float width, boolean impact) {
         if (length < .04 || direction.lengthSquared() < 1e-8) return;
         Vector axis = direction.clone().normalize();
-        Location center = origin.clone().add(axis.clone().multiply(length / 2));
-        String key = "rifle_fx_" + hue.name().toLowerCase(Locale.ROOT) + "_";
         float size = Math.min(1.6f, width * 5);
-        layer(plugin, center, key+"beam", false, transform(axis,length,width*3.6f),
-                transform(axis,length,width*.04f), 4);
-        layer(plugin, origin, key+"flare", true, new Matrix4f().scaling(size),
-                new Matrix4f().scaling(.01f), 3);
-        layer(plugin, origin, key+"ring", false, transform(axis,1,size*.23f),
-                transform(axis,1,size*1.45f), 4);
+        double initial = Math.min(length, 1.35);
+        float diameter = width * 4;
+        ItemDisplay beam = spawn(origin, hue.model("beam"), false, segment(axis, initial, diameter));
+        animate(plugin, beam, 2, 2, segment(axis, length, diameter));
+        animate(plugin, beam, ARRIVAL+1, 3, segment(axis, length, width*.42f));
+        expire(plugin, beam, ARRIVAL+5);
+
+        // A camera-facing pulse remains visible looking straight down the beam.
+        Location front = origin.clone().add(axis.clone().multiply(initial));
+        Location tip = origin.clone().add(axis.clone().multiply(length));
+        ItemDisplay head = spawn(front, hue.model("flare"), true, flare(size*.68f));
+        head.setTeleportDuration(2);
+        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+            if (head.isValid() && tip.isChunkLoaded()) head.teleport(tip);
+        }, 2);
+        expire(plugin, head, ARRIVAL+1);
+
+        ItemDisplay ring = spawn(origin, hue.model("ring"), false, segment(axis, 0, size*.12f));
+        animate(plugin, ring, 2, 2, segment(axis, 0, size*.435f));
+        expire(plugin, ring, ARRIVAL);
+        ItemDisplay flash = spawn(origin, hue.model("flare"), true, flare(size*.46f));
+        animate(plugin, flash, 2, 2, flare(.01f));
+        expire(plugin, flash, ARRIVAL);
+
+        var dust = new Particle.DustTransition(Color.WHITE, Color.fromRGB(hue.rgb), .85f);
+        for (int phase = 0; phase < 3; phase++) {
+            double from = phase == 0 ? 0 : initial + (length-initial)*(phase-1)/2;
+            double to = initial + (length-initial)*phase/2;
+            if (from >= to) continue;
+            plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+                if (!beam.isValid()) return;
+                double step = Math.max(.36, length/64);
+                for (double x=from; x<to; x+=step) {
+                    Location point = origin.clone().add(axis.clone().multiply(x));
+                    point.getWorld().spawnParticle(Particle.DUST_COLOR_TRANSITION,point,1,0,0,0,0,dust);
+                }
+            }, phase+2);
+        }
         if (impact) burst(plugin, origin, axis, length, hue, width);
     }
 
     static void burst(JavaPlugin plugin, Location origin, Vector axis, double length, Hue hue, float width) {
         Location tip = origin.clone().add(axis.clone().multiply(Math.max(0,length-.06)));
         float size = Math.min(1.6f, width*5);
-        String model = "rifle_fx_" + hue.name().toLowerCase(Locale.ROOT) + "_impact";
-        layer(plugin, tip, model, true, new Matrix4f().scaling(size*.62f),
-                new Matrix4f().scaling(size*2.25f), 5);
+        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+            if (!tip.isWorldLoaded() || !tip.isChunkLoaded()) return;
+            ItemDisplay hit = spawn(tip, hue.model("impact"), true, flare(size*.75f));
+            animate(plugin, hit, 2, 3, flare(size*2.25f));
+            expire(plugin, hit, 6);
+        }, ARRIVAL);
     }
 
-    static Matrix4f transform(Vector axis, double length, float width) {
-        boolean vertical = Math.abs(axis.getY()) > .99;
-        return new Matrix4f().rotationTowards((float)axis.getX(), (float)axis.getY(),
-                (float)axis.getZ(), vertical ? 1 : 0, vertical ? 0 : 1, 0)
-                .scale(width, width, (float)length);
-    }
-
-    private static void layer(JavaPlugin plugin, Location location, String model, boolean billboard,
-                              Matrix4f start, Matrix4f end, int ticks) {
+    private static ItemDisplay spawn(Location location, String model, boolean billboard, Transformation start) {
         Location at = location.clone();
         at.setYaw(0);
         at.setPitch(0);
@@ -63,20 +116,26 @@ final class RifleLight {
             d.setItemStack(sprite);
             if (billboard) d.setBillboard(Display.Billboard.CENTER);
             d.setBrightness(new Display.Brightness(15, 15));
-            d.setTransformationMatrix(start);
+            d.setTransformation(start);
         });
         active.add(display);
-        var scheduler = plugin.getServer().getScheduler();
-        scheduler.runTaskLater(plugin, () -> {
+        return display;
+    }
+
+    private static void animate(JavaPlugin plugin, ItemDisplay display, int delay, int ticks, Transformation end) {
+        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
             if (!display.isValid()) return;
             display.setInterpolationDelay(0);
             display.setInterpolationDuration(ticks);
-            display.setTransformationMatrix(end);
-        }, 1);
-        scheduler.runTaskLater(plugin, () -> {
+            display.setTransformation(end);
+        }, delay);
+    }
+
+    private static void expire(JavaPlugin plugin, ItemDisplay display, int ticks) {
+        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
             active.remove(display);
             display.remove();
-        }, ticks+1);
+        }, ticks);
     }
 
     static void clear() {
