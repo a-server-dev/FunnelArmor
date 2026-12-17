@@ -455,6 +455,9 @@ for hot in (False, True):
     for y in (1, 16, 19, 21):
         tube(8, y, 8, 1.59, 0.73, 8, "Ferrule", "y")
     box(7.88, 24.84, 8, 6.9, 5.21, 3.15, 12)
+    box(11.37, 24.86, 8, 2.44, 6.63, 2.91, 2, "Blade socket")
+    for i in range(3):
+        box(11.81, 23.41 + i * 1.31, 8, 0.72, 0.7, 3.22, 9, "Fastener")
     for i in range(63):
         y = 17.79 + i * 0.215
         t = (y - 24.78) / 6.84

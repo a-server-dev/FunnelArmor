@@ -267,6 +267,13 @@ def waverider():
         ([-1.6, 16, 6], "x", 22.5),
     )
     pair(p, [-4.17, 14.37, -14.51], [1.4, 17.73, -9.85], "red")
+    # Recessed side grilles and the blue leg-to-knee seam.
+    pair(p, [-6.18, 14.13, -5.76], [-5.24, 17.42, -1.62], "silver")
+    pair(p, [-6.24, 14.86, -5.21], [-6.16, 16.28, -2.23], "charcoal")
+    for z in (-4.86, -4.24, -3.62, -3):
+        pair(p, [-6.32, 14.94, z], [-6.23, 16.23, z + 0.18], "alloy")
+    pair(p, [-5.85, 14, -1.24], [-5.29, 18.53, -0.75], "blue")
+    pair(p, [-5.66, 15.86, 0.2], [-4.44, 16.34, 3.84], "blue")
     for x in (-1.42, 17.42):
         nozzle(p, x, 15.97, -14.86, 1.96)
         for i in range(4):
@@ -367,7 +374,7 @@ def base_jabber():
         1,
         True,
     )
-    pair(p, [-11, 11.52, 15.2], [-4, 11.94, 17.64], "white")
+    pair(p, [-9.21, 11.32, 15.2], [-4.72, 12.22, 17.64], "white")
     pair(
         p, [-9.29, 10, -14.44], [-8.63, 17.62, -7], "alloy", ([-9, 11, -10], "z", 22.5)
     )
@@ -491,6 +498,29 @@ def dendrobium():
         pair(
             p, [x, h - depth - 0.78, back + 1], [x + 0.58, h - depth, z - 1.47], "deck"
         )
+        if 2 <= i <= 18 or 25 <= i <= 30:
+            top = h + depth
+            for center in (-4.64, 4.32):
+                pair(
+                    p,
+                    [x, top - 0.05, center - 3.79],
+                    [x + 0.58, top + 0.11, center + 3.79],
+                    "alloy",
+                )
+                if i not in (2, 18, 25, 30):
+                    pair(
+                        p,
+                        [x, top + 0.11, center - 3.51],
+                        [x + 0.58, top + 0.21, center + 3.51],
+                        "silver",
+                    )
+                if i in (5, 15, 27):
+                    pair(
+                        p,
+                        [x, top + 0.21, center - 1.14],
+                        [x + 0.58, top + 0.43, center + 1.14],
+                        "deck",
+                    )
         if i % 5 == 1:
             pair(
                 p,
