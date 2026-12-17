@@ -26,11 +26,7 @@ def box(x, y, z, w, h, d, c, label="Armor", axis="z", angle=0, lit=False):
     tile = str(c) if name.startswith("destiny_wing") else "0"
     assert tile in model["textures"]
     u, v = c % 4 * 4 + 1, c // 4 * 4 + 1
-    uv = (
-        [u, v, u + 2, v + 2]
-        if name != "funnel_drone_4"
-        else [u + 0.92, v + 0.92, u + 1.08, v + 1.08]
-    )
+    uv = [u, v, u + 2, v + 2]
     e = {
         "from": lo,
         "to": hi,
@@ -122,47 +118,29 @@ def wing(key, tip, width, sweep, blue):
     box(8, 8, 8, 3.1, 3.4, 2.2, 12, "Pivot")
     tube(8, 8, 8, 1.11, 2.44, 13)
     tube(8, 8, 8, 0.7, 2.6, 1)
-    for i in range(34):
-        t = (i + 0.5) / 34
-        y = 9 + t * (tip - 9)
-        h = (tip - 9) / 34
-        w = width * min(0.64 + 2 * t, 1, 1.65 * (1 - t) + 0.028)
-        x = 8 + sweep * (t * t - 0.18) + 0.25 * sin(4 * t)
-        box(x, y, 8, w, h, 1.41 - 0.76 * t, 1, "navy silhouette")
-        if i < 32:
-            box(
-                x - w * 0.12,
-                y,
-                8,
-                w * 0.63,
-                h,
-                1.54 - 0.76 * t,
-                blue if i not in (9, 24) else 2,
-                "Laminate",
-            )
-            box(
-                x - w * 0.43,
-                y,
-                8,
-                w * 0.085,
-                h,
-                1.61 - 0.76 * t,
-                7 if i < 10 else 6,
-                "Leading edge",
-            )
-        if 4 < i < 21:
-            box(x + w * 0.25, y, 8, 0.19, h, 1.45 - 0.76 * t, 10, "Spine")
-    for i in range(3):
-        box(7.8, 10 + i * 0.48, 8, 1.4, 0.2, 1.66, 14, "Intake", "z", 22.5)
+    # Straight spars, cropped shoulders and needle tips. Centering the chord
+    # keeps the two copies symmetric when the mount rolls in opposite directions.
+    step = (tip - 9) / 48
+    for i in range(48):
+        t = (i + 0.5) / 48
+        y = 9 + step * (i + 0.5)
+        w = width * min(0.79 + t * 0.87, 1, (1 - t) / (1 - sweep) + 0.018)
+        if key in ("middle", "navy") and t > 0.42:
+            w *= 0.77
+        box(8, y, 8, w, step, 1.06 - 0.59 * t, 1, "navy silhouette")
+        if i < 46:
+            box(8, y, 8, w * 0.78, step, 1.16 - 0.59 * t, blue, "Laminate")
+        if i < 16:
+            box(8, y, 8, w * 0.38, step, 1.25 - 0.59 * t, 4, "Spar")
     save()
 
 
 for args in [
-    ("navy", 31, 4.4, -1.52, 4),
-    ("blue", 30, 5.1, 1.38, 6),
-    ("middle", 31, 4.7, 2.05, 5),
-    ("lower", 28, 4.28, -1.04, 10),
-    ("auxiliary", 23, 3.4, 0.78, 4),
+    ("navy", 31, 3.34, 0.22, 1),
+    ("blue", 30, 3.16, 0.27, 6),
+    ("middle", 31, 4.61, 0.42, 5),
+    ("lower", 28, 3.23, 0.31, 5),
+    ("auxiliary", 23, 2.94, 0.37, 6),
 ]:
     wing(*args)
 start("freedom_backpack")
@@ -269,6 +247,14 @@ def gun(key):
         tube(8, y, z, r * 1.14, 0.26, 3)
     tube(8, y, end - 1.09, r * 1.47, 2, 1)
     tube(8, y, end - 0.08, r * 0.96, 0.16, 0)
+    if key == "freedom_lupus_rifle":
+        # Center the grip (8, 4.9, 6) on the display pivot in every pose.
+        for e in parts:
+            for point in [e["from"], e["to"]] + (
+                [e["rotation"]["origin"]] if "rotation" in e else []
+            ):
+                point[1] = round(point[1] + 3.1, 5)
+                point[2] = round(point[2] + 2, 5)
     save()
 
 
@@ -284,125 +270,138 @@ for key in [
 
 def shields():
     start("gp02_atomic_shield")
-    for i in range(37):
-        y = 0.45 + (i + 0.5) * 0.83
-        w = min(15.6, 6 + 0.96 * y, 5.2 + 1.42 * (31.2 - y))
-        box(8, y, 7, w, 0.83, 3.4, 5, "Hexagonal white main shield plate " + str(i))
-        box(8, y, 8.7, w * 0.88, 0.83, 0.86, 3, "Backing")
-        box(8, y, 5.02, w * 0.4, 0.83, 0.73, 4, "Keel")
-    box(8, 15, 9.71, 3.2, 25, 1.8, 1, "Rear bazooka integrated stowage rail")
+    # Fixed display cancels the vanilla half turn. The pilot faces local +Z.
+    # The radiator is broad at the shoulders, with a projecting central boss.
+    for i in range(32):
+        y = 1.6 + (i + 0.5) * 0.83
+        half = min(8.35, 3.86 + 0.74 * (y - 1.6), 4.16 + 0.92 * (28.16 - y))
+        box(
+            8,
+            y,
+            7.63,
+            half * 2,
+            0.83,
+            3.22,
+            5,
+            "Hexagonal white main shield plate " + str(i),
+        )
+        box(8, y, 5.99, half * 1.76, 0.83, 0.56, 2, "Rear frame")
+        if 5 < y < 24:
+            w = min(6.12, 2.87 + (y - 5) * 0.63, 3.35 + (24 - y) * 0.97)
+            box(8, y, 9.82, 2 * w, 0.83, 1.33, 4, "Inset rim")
+        if 10 < y < 24:
+            w = min(5.67, 1.43 + (y - 10) * 0.91, 3.03 + (24 - y) * 0.96)
+            box(8, y, 10.58, w * 2, 0.83, 1.74, 5, "Crest plate")
+    box(8, 15, 5.48, 3.22, 24, 1.73, 1, "Rear bazooka integrated stowage rail")
     for i in range(11):
         box(
             8,
-            4 + i * 2.17,
-            10.66,
-            3.84,
-            0.51,
-            0.79,
+            4 + i * 2.13,
+            4.48,
+            3.96,
+            0.53,
+            0.71,
             3,
             "Removable barrel securing clamp " + str(i),
         )
     for s in sides:
-        x = 8 + s * 4.85
-        for y in (11.8, 21.34):
-            box(x, y, 4.89, 3.8, 7.96, 1.16, 4)
-            box(x, y, 4.37, 3.16, 7.16, 0.86, 0)
-            for i in range(7):
-                box(
-                    x,
-                    y - 2.8 + 0.93 * i,
-                    3.91,
-                    2.71,
-                    0.57,
-                    0.54,
-                    10,
-                    ("Port" if s < 0 else "Starboard")
-                    + " amber cooling shutter "
-                    + str(i),
-                    "x",
-                    22.5,
-                )
+        x = 8 + s * 6.87
+        box(x, 19.2, 9.11, 2.91, 8.7, 2.23, 5, "Shoulder housing", "y", s * 22.5)
+        box(x, 19, 10.29, 1.93, 6.32, 0.59, 2, "Vent recess", "y", s * 22.5)
+        for i in range(7):
+            box(
+                x,
+                16.78 + i * 0.74,
+                10.64,
+                1.31,
+                0.712,
+                0.37,
+                10,
+                ("Port" if s < 0 else "Starboard") + " amber cooling shutter " + str(i),
+                "y",
+                s * 22.5,
+            )
+        box(8 + s * 4.65, 7.58, 9.71, 3.92, 6.2, 2.04, 5, "Lower facet", "z", -s * 22.5)
         for i in range(8):
             box(
-                8 + s * (0.21 + i * 0.42),
-                24.81 + i * 0.46,
-                4.34,
-                0.42,
-                1.55,
-                0.73,
+                8 + s * (0.198 + i * 0.396),
+                18.34 + i * 0.215,
+                11.54,
+                0.396,
+                1.37,
+                0.23,
                 12,
                 "GP02 red V emblem "
                 + ("left" if s < 0 else "right")
                 + " swept wing "
                 + str(i),
             )
-        box(8 + s * 1.7, 10, 4.39, 0.25, 10, 0.64, 2)
+        box(
+            8 + s * 0.83,
+            13.38,
+            11.54,
+            1.94,
+            0.24,
+            0.24,
+            12,
+            "Caution chevron",
+            "z",
+            s * 22.5,
+        )
+    for i in range(10):
+        box(8, 18.29 - i * 0.42, 11.55, 1.67 - i * 0.148, 0.42, 0.24, 12, "Crest stem")
+    box(8, 5.29, 10.26, 8.96, 5.39, 1.53, 5, "Lower glacis", "x", 22.5)
+    box(8, 8.51, 10.23, 3.88, 2.64, 1.23, 5, "Central join")
+    box(8, 23.88, 10.26, 6.43, 1.25, 1.09, 4, "Crown joint")
+    box(8, 25.86, 9.63, 6.86, 3.52, 1.36, 5, "Crown")
     save()
+
     start("epyon_shield")
-    for i in range(32):
-        t = (i + 0.5) / 32
-        y = -5.25 + 25.6 * t
-        w = min(0.4 + 12 * t, 8.42, 3 + 23 * (1 - t))
-        box(8, y, 8, w, 0.8, 2.72, 1, "Kite")
+    # Burgundy armour frames the recessed heat rod socket and paired prongs.
+    for i in range(39):
+        y = -4.61 + 0.62 * i
+        half = min(4.71, 0.31 + (y + 5) * 0.34, 2.14 + (19.46 - y) * 0.52)
+        box(8, y, 8, half * 2, 0.62, 2.14, 1, "Spine")
         for s in sides:
-            box(
-                8 + s * w * 0.28,
-                y,
-                6.49,
-                w * 0.41,
-                0.8,
-                1.12,
-                12 if i not in (13, 26) else 0,
-            )
-        box(8, y, 5.97, 0.16 * w, 0.8, 1.33, 2 if i < 23 else 10)
+            box(8 + s * half * 0.61, y, 6.72, half * 0.78, 0.62, 1.29, 12, "Wing plate")
+            if i > 8:
+                box(
+                    8 + s * half * 0.89,
+                    y,
+                    6.01,
+                    half * 0.15,
+                    0.62,
+                    0.31,
+                    0,
+                    "Outer trim",
+                )
+        if i < 26:
+            box(8, y, 6.28, half * 0.54, 0.62, 1.41, 12, "Keel")
     for s in sides:
-        box(8 + s * 3.7, 15.7, 7, 1.21, 7.17, 2.05, 12, "Horn", "z", -s * 22.5)
+        box(8 + s * 3.19, 15.21, 6.34, 1.62, 7.73, 1.47, 12, "Shoulder", "z", s * 22.5)
+        box(8 + s * 1.83, 19.04, 6.28, 1.26, 3.52, 1.49, 12, "Prong")
         for i in range(3):
             box(
-                8 + s * 2.12,
-                10 + i * 0.61,
-                5.8,
-                1.61,
-                0.26,
-                0.3,
-                0,
-                "Grille",
+                8 + s * 2.77,
+                8.29 + i * 0.73,
+                5.99,
+                1.57,
+                0.32,
+                0.37,
+                1,
+                "Vane",
                 "z",
                 s * 22.5,
             )
-    tube(8, 4, 9.81, 1.33, 2.85, 2)
-    save()
-    start("funnel_drone_4")
-    for i in range(40):
-        t = (i + 0.5) / 40
-        y = -6.2 + 26 * t
-        w = min(0.94 + 18 * t, 9.21, 4.3 + 21 * (1 - t))
-        box(8, y, 7.3, w, 0.65, 1.68, 0, "Backing")
-        box(8, y, 6.39, w * 0.77, 0.65, 0.58, 12, "Inner shell")
-        for s in sides:
-            box(
-                8 + s * w * 0.34,
-                y,
-                6.04,
-                w * 0.32,
-                0.65,
-                0.92,
-                2 if i not in (13, 31) else 8,
-            )
-            a = abs(t - 0.48)
-            if a < 0.345:
-                x = 8 + s * (0.59 + 12 * a)
-                box(x, y, 5.2, 1.32, 0.65, 0.79, 6, "Psycho frame", lit=True)
-                box(x + s * 0.91, y, 5.28, 0.65, 0.65, 1.1, 3, "Frame rail")
-    tube(8, 6.33, 4.53, 1.67, 0.99, 12)
-    tube(8, 6.33, 3.97, 1.18, 0.36, 6, lit=True)
-    for s in sides:
-        x = 8 + s * 1.48
-        box(x, 8, 9.48, 2.22, 12, 2.66, 1)
-        for j in range(3):
-            tube(x + (j - 1) * 0.61, 1.04, 9.91, 0.28, 11.83, 12, "Gatling", "y")
-        for y in (-3.51, 1.1, 5.6):
-            box(x, y, 9.91, 2.11, 0.62, 1.1, 0)
+        box(8 + s * 0.75, 10.8, 5.44, 1.72, 0.51, 0.34, 10, "Insignia", "z", s * 22.5)
+    for r, z, c in [
+        (2.12, 6.13, 0),
+        (1.73, 5.67, 2),
+        (1.24, 5.29, 1),
+        (0.86, 4.97, 12),
+    ]:
+        tube(8, 14.04, z, r, 0.68, c, "Rod socket")
+    box(8, 7.5, 9.8, 2.52, 5, 1.78, 2, "Arm brace")
     save()
 
 

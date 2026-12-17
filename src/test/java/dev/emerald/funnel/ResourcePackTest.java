@@ -448,7 +448,7 @@ class ResourcePackTest {
                                 "Unexpected texture " + textureId);
                         if (entry.getName().endsWith("/funnel_drone_4.json")) {
                             assertEquals("funnel:item/funnel_drone_4", textureId);
-                            assertEquals(304, model.getAsJsonArray("elements").size());
+                            assertEquals(137, model.getAsJsonArray("elements").size());
                         }
                         for (var element : model.getAsJsonArray("elements")) {
                             for (var face : element.getAsJsonObject().getAsJsonObject("faces").entrySet()) {

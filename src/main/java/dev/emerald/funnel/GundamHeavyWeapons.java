@@ -267,7 +267,7 @@ final class GundamHeavyWeapons implements Listener {
             if(v.shield==null || !v.shield.isValid()
                     || !v.shield.getWorld().equals(player.getWorld())) {
                 if(v.shield!=null&&v.shield.isValid())v.shield.remove();
-                v.shield=display(player,shieldVisual,1.15f);
+                v.shield=display(player,shieldVisual,1.03f);
             }
         } else if(SATELLITE.equals(kind)) {
             if(v.shield==null || !v.shield.isValid() || v.shield.getWorld()!=player.getWorld()) {
@@ -313,7 +313,7 @@ final class GundamHeavyWeapons implements Listener {
         if(ATOMIC.equals(v.kind)) {
             // The physical GP02 shield is a large front-facing radiator,
             // close to the LEFT forearm and out of the bazooka's muzzle.
-            Location position=around(base,front,right,.80,.63,.18);
+            Location position=around(base,front,right,.69,.59,.32);
             position.setYaw(base.getYaw()+7);
             position.setPitch(0);
             v.shield.teleport(position);

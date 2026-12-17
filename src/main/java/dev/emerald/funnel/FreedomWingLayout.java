@@ -9,10 +9,10 @@ final class FreedomWingLayout {
     private static final double[] X={.49,.60,.65,.57,.45};
     private static final double[] Y={1.51,1.39,1.23,1.12,1.04};
     private static final double[] Z={-.63,-.55,-.48,-.41,-.36};
-    private static final double[] OPEN={50,68,86,105,122};
-    private static final double[] FULL={52,70,88,107,124};
+    private static final double[] OPEN={46,62,87,104,149};
+    private static final double[] FULL={47,63,89,105,150};
     private static final double[] CLOSED={164,169,174,179,184};
-    private static final double[] SCALE={1.91,1.78,1.57,1.64,1.36};
+    private static final double[] SCALE={1.98,1.47,1.78,1.52,1.53};
     private static final double[] STOW={.84,.82,.79,.75,.69};
     static Pose pose(int row,double q,double c){
         q=Math.max(0,Math.min(1,q));c=Math.max(0,Math.min(1,c));

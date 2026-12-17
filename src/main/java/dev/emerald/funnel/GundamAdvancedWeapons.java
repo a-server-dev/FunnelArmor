@@ -701,8 +701,8 @@ final class GundamAdvancedWeapons implements Listener {
         }
         // Keep the rifle grip at the right hand, not floating at shoulder height.
         double handSide=p.getMainHand()==org.bukkit.inventory.MainHand.RIGHT?-1:1;
-        Location hand=at(p,f,r,handSide*.43,.96,.34);
-        Vector rifleDirection=look.clone().add(new Vector(0,-.38*(1-c),0));
+        Location hand=at(p,f,r,handSide*.315,.84-(p.isSneaking()?.19:0),.105);
+        Vector rifleDirection=look.clone().add(new Vector(0,-.16*(1-c),0));
         if(rifleDirection.lengthSquared()<1e-8)rifleDirection=f.clone();
         aim(s.parts.get(15),hand,rifleDirection,0,FREEDOM_RIFLE_SCALE);
     }
@@ -733,13 +733,20 @@ final class GundamAdvancedWeapons implements Listener {
         for(int i=0;i<guns.length;i++){
             int index=guns[i];ItemDisplay gun=s.parts.get(index);
             float gunScale=index<=12?FREEDOM_SHOULDER_SCALE:index<=14?FREEDOM_HIP_SCALE:FREEDOM_RIFLE_SCALE;
-            double reach=(index<=12?21:index<=14?20.5:18.5)*gunScale/16;
-            Location muzzle=gun.getLocation().add(look.clone().multiply(reach));
+            double reach=(index<=12?21:20.5)*gunScale/16;
+            Location pivot=gun.getLocation();
             Location end=locks.isEmpty()?focus:locks.get(i%locks.size()).getEyeLocation();
-            // Aim each articulated gun at its selected target before firing.
-            Vector d=end.toVector().subtract(gun.getLocation().toVector());
-            if(d.lengthSquared()>.001){d.normalize();aim(gun,gun.getLocation(),d,0,gunScale);
-                muzzle=gun.getLocation().add(d.clone().multiply(reach));}
+            Vector d=end.toVector().subtract(pivot.toVector());
+            if(d.lengthSquared()>.001) d.normalize();
+            else d=look.clone();
+            aim(gun,pivot,d,0,gunScale);
+            Location muzzle=pivot.clone().add(d.clone().multiply(reach));
+            if(index==15){
+                // Lupus pivots at the grip. The bore is 3.1 model units above it.
+                Location up=pivot.clone().setDirection(d);
+                up.setPitch(up.getPitch()-90);
+                muzzle.add(up.getDirection().multiply(3.1*gunScale/16));
+            }
             FreedomTracer tracer = index <= 12 ? FreedomTracer.SHOULDER
                     : index <= 14 ? FreedomTracer.RAIL : FreedomTracer.RIFLE;
             Color color = switch (tracer) {

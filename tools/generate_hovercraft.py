@@ -435,7 +435,7 @@ def dendrobium():
     profile(
         p,
         [
-            (-15, 2, 14, 6.1, 15.5),
+            (-8.35, 2, 14, 6.1, 15.5),
             (-8, -1, 17, 4.8, 18.5),
             (0.5, 0.55, 15.45, 5.4, 17.5),
             (4.1, 2.46, 13.54, 5.5, 13.2),
@@ -470,10 +470,53 @@ def dendrobium():
     for i in range(36):
         x = 4.96 - (i + 1) * 0.58
         u = (i + 0.5) / 36
-        h = 22.34 + 3.42 * sin(pi * u * 0.91) - max(0, u - 0.68) * 11
-        depth = 4.41 - 1.72 * max(0, (u - 0.68) * 3)
-        z = 14.24 - 5.42 * max(0, (u - 0.67) * 3) ** 2
-        back = -12.73 + 8 * max(0, (u - 0.58) * 2.2) ** 2
+        h = 22.72 + 3.18 * min(u / 0.61, 1) - 3.86 * max(0, (u - 0.61) / 0.39)
+        depth = min(4.46, 2.58 + u * 19, 1.86 + 10.5 * (1 - u))
+        z = 14.24 - 4.68 * max(0, (u - 0.67) / 0.33)
+        back = -8.45
+        # Raised perimeter and segmented panel lines on the aft doors.
+        if i not in (21, 22):
+            pair(
+                p,
+                [x, h - depth + 0.33, back - 0.17],
+                [x + 0.58, h + depth - 0.31, back],
+                "silver",
+            )
+            pair(
+                p,
+                [x, h - depth + 0.52, back - 0.24],
+                [x + 0.58, h + depth - 0.52, back - 0.17],
+                "white",
+            )
+            pair(
+                p,
+                [x, h - 0.71, back - 0.31],
+                [x + 0.58, h - 0.57, back - 0.24],
+                "alloy",
+            )
+            pair(
+                p,
+                [x, h + depth - 0.34, back - 0.59],
+                [x + 0.58, h + depth + 0.16, back + 0.54],
+                "white",
+            )
+            if i in (5, 15, 28):
+                for delta in (-1.68, 1.52):
+                    duct(p, x + 0.29, h + delta, -8.97, -8.66, 0.54, "metal")
+                    duct(p, 16 - x - 0.29, h + delta, -8.97, -8.66, 0.54, "metal")
+                    pair(
+                        p,
+                        [x - 0.04, h + delta - 0.32, -9.06],
+                        [x + 0.62, h + delta + 0.32, -8.96],
+                        "silver",
+                    )
+        else:
+            pair(
+                p,
+                [x, h + depth - 0.56, back - 0.81],
+                [x + 0.58, h + depth + 1.07, back + 1.3],
+                "silver",
+            )
         if i in (21, 22):
             pair(
                 p,
@@ -581,24 +624,72 @@ def dendrobium():
                 ([23.2, 12.3, 16], "z", angle) if angle else None,
             )
         )
-    # Vectored lower engine pods with nested exits, each suspended from a pylon.
-    for x in (-3.44, 2.13, 13.87, 19.44):
-        p.append(part([x - 1.35, 6, -11], [x + 1.35, 12, -1.88], "metal"))
-        duct(p, x, 6.51, -13.83, 1.61, 2.67, "white")
-        duct(p, x, 6.51, 1.61, 3.24, 2.12, "silver")
-        duct(p, x, 6.51, -11, -9.96, 2.79, "deck")
-        nozzle(p, x, 6.51, -14.79, 2.44)
-        p.append(
-            part(
-                [x - 0.71, 2.62, -13.33],
-                [x + 0.71, 4.94, -2.78],
-                "white",
-                ([x, 3.78, -8], "x", -22.5),
+    # Bridge the doors behind the rider without obstructing the saddle.
+    p.append(part([4.88, 20.26, -8.32], [11.12, 24.14, 3.6], "metal"))
+    for x in (6.23, 9.77):
+        duct(p, x, 21.51, -8.91, -8.31, 0.92, "alloy")
+        duct(p, x, 21.51, -9.16, -8.9, 0.55, "deck")
+
+    def bell(x, y, z0, z1, r, material):
+        for i in range(7):
+            theta = (i + 0.5) * math.pi / 14
+            a, b = r * math.cos(theta), r * math.sin(theta)
+            p.append(part([x - a, y - b, z0], [x + a, y + b, z1], material))
+
+    # Four large bells in the upper bank and two staggered under the keel.
+    # The lips sit forward of the tips of the stabilisers.
+    for x, y in [
+        (-2.8, 12.6),
+        (4.4, 12.6),
+        (11.6, 12.6),
+        (18.8, 12.6),
+        (1.1, 5.98),
+        (14.9, 5.98),
+    ]:
+        bell(x, y, -8.42, 1.3, 3.53, "white")
+        bell(x, y, -8.77, -7.67, 3.39, "alloy")
+        bell(x, y, -9.34, -8.72, 3.17, "charcoal")
+        bell(x, y, -9.49, -9.33, 2.76, "red")
+        bell(x, y, -9.59, -9.48, 2.19, "black")
+        bell(x, y, -9.74, -9.58, 1.76, "deck")
+        bell(x, y, -9.91, -9.73, 1.18, "charcoal")
+        bell(x, y, -10, -9.9, 0.73, "metal")
+        for i in range(12):
+            theta = i * pi / 6
+            cx = x + 2.46 * math.cos(theta)
+            cy = y + 2.46 * math.sin(theta)
+            p.append(
+                part(
+                    [cx - 0.095, cy - 0.095, -9.54],
+                    [cx + 0.095, cy + 0.095, -9.49],
+                    "charcoal",
+                )
             )
-        )
-    for x in (-9.65, 8, 23.2):
-        duct(p, x, 12, -14.4, -8, 3.04, "white")
-        nozzle(p, x, 12, -15.16, 2.78)
+    # Long upper vanes, equatorial stabilisers and the descending lower pair.
+    for x, y, slope in [
+        (-2.8, 16.24, 0.08),
+        (4.4, 16.24, 0.08),
+        (-2.43, 9.24, -0.12),
+        (1.1, 2.55, -0.46),
+    ]:
+        for i in range(16):
+            t = (i + 0.5) / 16
+            z = -1.2 - (i + 1) * 0.92
+            center = y + slope * max(0, -z - 6)
+            w = 1.82 - 0.92 * t
+            h = 0.94 - 0.42 * t
+            cx = x - (1.77 if slope < 0 else 0.54) * t
+            pair(
+                p,
+                [cx - w, center - h, z],
+                [cx + w, center + h, z + 0.92],
+                "silver" if i == 6 else "white",
+            )
+    for x in (-9.65, 23.2):
+        nozzle_z = -9.2
+        duct(p, x, 12.3, nozzle_z, -8.4, 3.3, "white")
+        duct(p, x, 12.3, -9.32, nozzle_z, 2.47, "silver")
+        duct(p, x, 12.3, -9.46, -9.32, 1.93, "alloy")
     return p
 
 
