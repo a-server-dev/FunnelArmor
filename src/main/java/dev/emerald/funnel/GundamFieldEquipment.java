@@ -277,6 +277,7 @@ final class GundamFieldEquipment implements Listener {
             case SNIPER -> {
                 if (!cooldown(player, kind, now, 30)) return;
                 boolean scoped = state.steadyTicks >= 15 && player.isSneaking();
+                ShotSound.SNIPER.play(player.getEyeLocation(), scoped ? .9f : 1.08f);
                 shoot(player, scoped ? 58 : 30, scoped ? 7 : 2.5, Color.fromRGB(106, 242, 141), true);
                 state.steadyTicks = 0;
             }
@@ -380,9 +381,12 @@ final class GundamFieldEquipment implements Listener {
     private void fireMountedPrimary(Player player, Kind kind, long now) {
         if (mounts.ramming(player) || !cooldown(player, kind, now, kind == Kind.DENDROBIUM ? mountTicks("dendrobium.cannon-cooldown-ticks",58,1,120000) : mountTicks("waverider.rifle-cooldown-ticks",19,1,120000))) return;
         if (kind == Kind.DENDROBIUM) {
+            ShotSound.CANNON.play(mounts.cannonMuzzle(player), .81f);
             fireDendrobium(player);
         } else {
-            fireMountedShot(player, mounts.weaponPort(player, 4.19, 17.49, 28.69),
+            Location muzzle = mounts.weaponPort(player, 4.19, 17.49, 28.69);
+            ShotSound.RIFLE.play(muzzle, 1f);
+            fireMountedShot(player, muzzle,
                     mountNumber("waverider.rifle-range",36,0.1,256), mountDamage("waverider.rifle-damage",4), Color.fromRGB(255, 117, 191), true, mountNumber("waverider.rifle-hit-radius",0.22,0.01,8), RifleLight.Hue.ROSE);
         }
     }
@@ -399,6 +403,7 @@ final class GundamFieldEquipment implements Listener {
             fireSalvo(player);
         } else {
             double[] ports={4.2,11.8};
+            ShotSound.GATLING.play(player.getLocation(), 1.24f);
             for (int i=0;i<mountTicks("waverider.vulcan-shots",2,1,32);i++)
                 fireMountedShot(player, mounts.weaponPort(player, ports[i%ports.length], 11.63, 15.44),
                         mountNumber("waverider.vulcan-range",18,0.1,256), mountDamage("waverider.vulcan-damage",1.6), Color.fromRGB(255, 210, 90), false, mountNumber("waverider.vulcan-hit-radius",0.22,0.01,8), null);
@@ -450,8 +455,10 @@ final class GundamFieldEquipment implements Listener {
             // Resolve after the incoming beam event; reflected beams cannot bounce again.
             Bukkit.getScheduler().runTask(plugin, () -> {
                 if (usable(player) && held(player) == Kind.AKATSUKI
-                        && player.getWorld().getUID().equals(state.world))
+                        && player.getWorld().getUID().equals(state.world)) {
+                    ShotSound.RIFLE.play(player.getEyeLocation(), 1.28f);
                     shoot(player, 32, reflected, Color.fromRGB(255, 205, 55), false);
+                }
             });
         } else if (state.kind == Kind.CROSSBONE) {
             event.setDamage(event.getDamage() * .35);
@@ -624,7 +631,7 @@ final class GundamFieldEquipment implements Listener {
             port.getWorld().spawnParticle(Particle.EXPLOSION, impact.toLocation(port.getWorld()), 1);
             if (hit != null && hit.getHitEntity() instanceof LivingEntity target) target.damage(mountDamage("dendrobium.missile-damage",4), player);
         }
-        player.getWorld().playSound(player.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, .9f, .8f);
+        ShotSound.MISSILE.play(player.getLocation(), .85f);
     }
 
     private void shoot(Player player, double range, double damage, Color color, boolean energyBeam) {
@@ -659,7 +666,6 @@ final class GundamFieldEquipment implements Listener {
             if (energyBeam) BeamDamage.hit(target, damage, player);
             else target.damage(damage, player);
         }
-        player.getWorld().playSound(origin, Sound.ENTITY_GUARDIAN_ATTACK, .65f, range > 10 ? 1.5f : .9f);
     }
 
     private void step(Player player, double speed) {

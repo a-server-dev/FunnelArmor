@@ -1,0 +1,57 @@
+{
+  "weapons.rifle": {
+    "sounds": [
+      "funnel:weapons/rifle"
+    ]
+  },
+  "weapons.bit": {
+    "sounds": [
+      "funnel:weapons/bit"
+    ]
+  },
+  "weapons.gn": {
+    "sounds": [
+      "funnel:weapons/gn"
+    ]
+  },
+  "weapons.sniper": {
+    "sounds": [
+      "funnel:weapons/sniper"
+    ]
+  },
+  "weapons.burst": {
+    "sounds": [
+      "funnel:weapons/burst"
+    ]
+  },
+  "weapons.cannon": {
+    "sounds": [
+      "funnel:weapons/cannon"
+    ]
+  },
+  "weapons.satellite": {
+    "sounds": [
+      "funnel:weapons/satellite"
+    ]
+  },
+  "weapons.gatling": {
+    "sounds": [
+      "funnel:weapons/gatling"
+    ]
+  },
+  "weapons.missile": {
+    "sounds": [
+      "funnel:weapons/missile"
+    ]
+  },
+  "weapons.bazooka": {
+    "sounds": [
+      "funnel:weapons/bazooka"
+    ]
+  },
+  "weapons.charge": {
+    "sounds": [
+      "funnel:weapons/charge"
+    ]
+  }
+}

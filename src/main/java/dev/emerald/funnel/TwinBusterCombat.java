@@ -293,7 +293,7 @@ final class TwinBusterCombat implements Listener {
                 return;
             }
             charging.put(id, new Charge(weaponId(item), player.getWorld().getUID(), now));
-            player.getWorld().playSound(player.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, .6f, .8f);
+            ShotSound.CHARGE.play(player.getLocation(), .84f);
             player.sendActionBar(Component.text("§bツインバスターライフル：エネルギーチャージ開始"));
         }
     }
@@ -404,8 +404,7 @@ final class TwinBusterCombat implements Listener {
         fireBeam(player, muzzle, dir, cfg("dual-range", 30.0), .24,
                 shotDamage("dual-damage"), Color.fromRGB(95, 219, 255),
                 new HashSet<>(), false);
-        world.playSound(muzzle, Sound.ENTITY_GUARDIAN_ATTACK, .62f,
-                side == Side.LEFT ? 1.40f : 1.65f);
+        ShotSound.RIFLE.play(muzzle, side == Side.LEFT ? .91f : .98f);
     }
 
     private void fireCombined(Player player) {
@@ -421,8 +420,7 @@ final class TwinBusterCombat implements Listener {
                 cfg("combined-radius", 1.20),
                 shotDamage("combined-damage"), Color.fromRGB(140, 235, 255),
                 new HashSet<>(), true);
-        world.playSound(player.getLocation(), Sound.ENTITY_GENERIC_EXPLODE, 1.5f, .68f);
-        world.playSound(muzzle, Sound.ENTITY_GUARDIAN_ATTACK, 1.3f, .58f);
+        ShotSound.CANNON.play(muzzle, .92f);
     }
 
     /** Multi-layer luminous beam; visuals do not change the monster hit radius. */

@@ -220,6 +220,12 @@ for blocking in (False, True):
     for key,view in pose.items():
         if 'hand' in key:
             view['scale']=[1.28 if blocking else 1.18]*3
+    # Keep the top rim in front of the near plane and lift the shield on guard.
+    for hand,sign in [('lefthand',1),('righthand',-1)]:
+        pose['firstperson_'+hand]=dict(
+            rotation=[9 if blocking else 23,sign*(171 if blocking else 152),0],
+            translation=[-2.8,-.4,-5.8] if blocking else [.3,-2.6,-5.0],
+            scale=[.94 if blocking else .81]*3)
     model={'parent':'minecraft:block/block','ambientocclusion':False,'display':pose,
            'textures':{'0':'funnel:item/heavy_weapon_palette','particle':'funnel:item/heavy_weapon_palette'}}
     elements,labels,bb=[],[],None

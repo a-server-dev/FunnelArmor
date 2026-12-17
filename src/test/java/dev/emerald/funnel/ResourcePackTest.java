@@ -18,6 +18,31 @@ import static org.junit.jupiter.api.Assertions.*;
  * Pure resource-pack validation: runs without starting Paper or mocking a server.
  */
 class ResourcePackTest {
+    @Test void everyShotHasAnOggInThePack() throws Exception {
+        var sounds = new HashSet<String>();
+        JsonObject events = null;
+        try (var zip = new ZipInputStream(getClass().getResourceAsStream("/funnel-pack.zip"))) {
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                String path = entry.getName();
+                if (path.equals("assets/funnel/sounds.json")) events = parse(zip.readAllBytes());
+                if (path.startsWith("assets/funnel/sounds/weapons/") && path.endsWith(".ogg")) {
+                    assertEquals("OggS", new String(zip.readNBytes(4), StandardCharsets.US_ASCII));
+                    assertTrue(sounds.add(path));
+                }
+            }
+        }
+        assertNotNull(events);
+        for (ShotSound cue : ShotSound.values()) {
+            String name = cue.name().toLowerCase(java.util.Locale.ROOT);
+            var definition = events.getAsJsonObject("weapons." + name);
+            assertNotNull(definition, name);
+            assertEquals("funnel:weapons/" + name, definition.getAsJsonArray("sounds").get(0).getAsString());
+            assertTrue(sounds.remove("assets/funnel/sounds/weapons/" + name + ".ogg"), name);
+        }
+        assertTrue(sounds.isEmpty());
+    }
+
 
     @Test
     void reportedAtlasAndParticleWarningsArePrevented() throws Exception {

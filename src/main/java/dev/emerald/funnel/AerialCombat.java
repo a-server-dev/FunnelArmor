@@ -415,7 +415,7 @@ final class AerialCombat implements Listener {
                 if (tick-st.started < intCfg("assembly-ticks",10,1)) return;
                 if (st.rifleNextShot < 0) {
                     st.rifleChargeUntil = tick + intCfg("rifle-charge-ticks",20,1);
-                    player.getWorld().playSound(player.getLocation(),Sound.BLOCK_BEACON_ACTIVATE,.5f,1.8f);
+                    ShotSound.CHARGE.play(player.getLocation(), 1.18f);
                     player.sendActionBar(Component.text("§bGUNDライフル: チャージ中…"));
                 } else if (tick >= st.rifleNextShot) {
                     fireRifle(player,st);
@@ -582,7 +582,7 @@ final class AerialCombat implements Listener {
             world.spawnParticle(Particle.DUST,at,1,0,0,0,0,dust);
         }
         world.spawnParticle(Particle.END_ROD,end,4,.1,.1,.1,.02);
-        world.playSound(start,Sound.ENTITY_GUARDIAN_ATTACK,.32f,1.9f);
+        ShotSound.BIT.play(start, 1.04f);
     }
 
     private void autoFire(Player p, State st) {
@@ -635,7 +635,7 @@ final class AerialCombat implements Listener {
         Vector shot = end.toVector().subtract(muzzle.toVector());
         RifleLight.draw(plugin, muzzle, shot, shot.length(), RifleLight.Hue.CYAN, .18f, victim != null || blocks != null);
         if (victim != null || blocks != null) p.getWorld().spawnParticle(Particle.END_ROD,end,4,.1,.1,.1,.02);
-        p.getWorld().playSound(muzzle,Sound.ENTITY_GUARDIAN_ATTACK,.32f,1.9f);
+        ShotSound.RIFLE.play(muzzle, 1.17f);
         if (victim != null) BeamDamage.hit(victim, dblCfg("rifle-damage", 1.5, .01),p);
     }
 

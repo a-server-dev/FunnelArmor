@@ -445,8 +445,7 @@ final class BrauBroWaistCannons implements Listener {
             }
             if (damage > 0) BeamDamage.hit(target, damage, player);
         }
-        world.playSound(player.getLocation(),
-            Sound.ENTITY_GUARDIAN_ATTACK, .82f, .91f);
+        ShotSound.BURST.play(player.getLocation(), 1.13f);
     }
 
     private static boolean validTarget(org.bukkit.entity.Entity entity, Player shooter) {

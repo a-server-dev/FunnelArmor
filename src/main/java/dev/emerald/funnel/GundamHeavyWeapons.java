@@ -598,9 +598,7 @@ final class GundamHeavyWeapons implements Listener {
             .add(right.multiply(.24)).add(0,-.23,0);
         Vector dir=destination.toVector().subtract(start.toVector()).normalize();
         double length=destination.distance(start);
-        w.playSound(start,Sound.ENTITY_FIREWORK_ROCKET_LAUNCH,2.5f,.45f);
-        w.playSound(start,Sound.ENTITY_GENERIC_EXPLODE,1.8f,.55f);
-        w.playSound(start,Sound.BLOCK_PISTON_EXTEND,1.8f,.55f);
+        ShotSound.BAZOOKA.play(start, .93f);
         w.spawnParticle(Particle.FLASH,start,2,.08,.08,.08,0,Color.fromRGB(255,239,190));
         w.spawnParticle(Particle.SMOKE,start,32,.28,.28,.28,.035);
         w.spawnParticle(Particle.CLOUD,start,24,.22,.22,.22,.04);
@@ -917,7 +915,7 @@ final class GundamHeavyWeapons implements Listener {
             if(target.isValid()&&!target.isDead())
                 BeamDamage.hit(target, perBeam,p);
         }
-        w.playSound(p.getLocation(),Sound.ENTITY_GUARDIAN_ATTACK,2f,.48f);
+        ShotSound.SATELLITE.play(p.getLocation(), 1f);
         new org.bukkit.scheduler.BukkitRunnable(){
             int t=0;
             @Override public void run(){

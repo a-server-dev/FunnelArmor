@@ -1375,8 +1375,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
             }
             player.getWorld().spawnParticle(Particle.END_ROD, aim,
                     3, 0.1, 0.1, 0.1, 0.0);
-            player.getWorld().playSound(aim, Sound.ENTITY_GUARDIAN_ATTACK,
-                    0.24f, 1.95f);
+            ShotSound.BIT.play(muzzle, 1.14f);
             if (target.isValid() && !target.isDead()) {
                 BeamDamage.hit(target, DamageSettings.read(getConfig(),"qubeley.damage",0.5), player);
             }
@@ -1735,7 +1734,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
             }
         }
         world.spawnParticle(Particle.END_ROD,target.getX(),target.getY(),target.getZ(),8,0.15,0.15,0.15,0.02);
-        world.playSound(eye, Sound.ENTITY_GUARDIAN_ATTACK, 0.45f, 1.65f);
+        ShotSound.BIT.play(eye, .94f);
         if (blockedByBarrier) {
             world.spawnParticle(Particle.ELECTRIC_SPARK, target.getX(), target.getY(), target.getZ(),
                     10, 0.12, 0.12, 0.12, 0.04);

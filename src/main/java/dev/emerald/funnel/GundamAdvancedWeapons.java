@@ -582,7 +582,7 @@ final class GundamAdvancedWeapons implements Listener {
             for(Location muzzle:muzzles)
                 beam(p,muzzle,endpoint,range,Color.fromRGB(255,208,90),.62f,false,
                     hits,damage("heavyarms",.5),true);
-            p.getWorld().playSound(p.getLocation(),Sound.ENTITY_FIREWORK_ROCKET_BLAST,.65f,1.35f);
+            ShotSound.GATLING.play(p.getLocation(), .95f + (phase % 4) * .036f);
             if(s.heat>=HEAT_LIMIT){s.overheated=true;s.firing=false;WeaponCooldowns.show(p,"heavyarms",(long)Math.ceil((s.heat-25)/1.6));p.getWorld().playSound(p.getLocation(),Sound.BLOCK_FIRE_EXTINGUISH,.9f,.8f);}
         }
         if(s.spin>.15&&now%4==0)for(Location muzzle:muzzles)p.getWorld().spawnParticle(Particle.SMOKE,muzzle,2,.04,.04,.04,.01);
@@ -638,7 +638,7 @@ final class GundamAdvancedWeapons implements Listener {
                 state.missiles.add(new Missile(muzzle, state.missileTarget, muzzle, 0, duration));
                 state.missilesLaunched++;
                 world.spawnParticle(Particle.CLOUD, muzzle, 9, .12, .10, .12, .07);
-                world.playSound(muzzle, Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, .48f, .9f);
+                ShotSound.MISSILE.play(muzzle, 1.12f);
             }
         }
         if (elapsed >= 31) state.missileTarget = null;
@@ -752,7 +752,7 @@ final class GundamAdvancedWeapons implements Listener {
                     full?"advanced-weapons.freedom.full-burst-damage":"advanced-weapons.freedom.rifle-damage",
                     damage("freedom",1.5)),true,tracer);
         }
-        p.getWorld().playSound(p.getLocation(),Sound.ENTITY_GUARDIAN_ATTACK,1.4f,full?.55f:1.15f);
+        (full ? ShotSound.BURST : ShotSound.RIFLE).play(p.getLocation(), full ? .91f : 1.06f);
     }
     private void beam(Player p,Location muzzle,Location endpoint,double range,Color color,float size,boolean glow,Set<UUID> hit,double damage,boolean render){
         beam(p, muzzle, endpoint, range, color, size, glow, hit, damage, render, null);
