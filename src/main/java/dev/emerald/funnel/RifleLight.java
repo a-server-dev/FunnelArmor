@@ -26,7 +26,7 @@ final class RifleLight {
     private static final int FADE = 2;
 
     enum Hue {
-        ROSE(0xff398c), GREEN(0x35ff75), CYAN(0x36cdff), MINT(0x24ffbf);
+        ROSE(0xff398c), GREEN(0x35ff75), CYAN(0x36cdff), MINT(0x24ffbf), GOLD(0xffba24);
         final int rgb;
         Hue(int rgb) { this.rgb = rgb; }
         String model(String part) {

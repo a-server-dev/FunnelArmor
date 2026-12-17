@@ -62,6 +62,8 @@ final class GundamMotionWeapons implements Listener {
         Location ball, previous, lastPlayer;
         Vector velocity=new Vector();
         boolean returning;
+        int impactTick = -1, recallTick = -1;
+        Vector lag = new Vector();
         int attackMode;
         Motion(String kind,Player p,long start){this.kind=kind;world=p.getWorld().getUID();this.start=start;direction=p.getEyeLocation().getDirection().normalize();}
     }
@@ -175,6 +177,7 @@ final class GundamMotionWeapons implements Listener {
         for(int i=0;i<LINKS;i++){
             double u=(i+1.0)/LINKS;
             Location end=anchor.clone().add(delta.clone().multiply(u)).subtract(0,Math.sin(Math.PI*u)*sag,0);
+            if (moving) end.add(m.lag.clone().multiply(Math.sin(Math.PI*u)));
             end=clip(prior,end);Vector v=end.toVector().subtract(prior.toVector());
             Location mid=prior.clone().add(v.clone().multiply(.5));mid.setDirection(v.lengthSquared()>.00001?v:new Vector(0,0,1));
             float len=(float)Math.max(.001,v.length());
@@ -190,49 +193,107 @@ final class GundamMotionWeapons implements Listener {
         else m.ball=clip(hammerAnchor(p),m.ball.clone().add(goal.toVector().subtract(m.ball.toVector()).multiply(.55)));
         drawHammer(p,m,0,false);
     }
-    private boolean hammer(Player p,Motion m,int t){
-        Location anchor=hammerAnchor(p);Vector f=forward(p),r=right(f);Location old=m.ball.clone();
-        double max=Math.max(.1,number("hammer","range",7,128));
-        if(m.attackMode==1||m.attackMode==2){
-            if(t<19){
-                double progress=Math.min(1,t/18.0), envelope=Math.sin(Math.PI*progress);
-                double reach=Math.min(max,.65+Math.max(0,max-.65)*envelope*(3.7/6.35));
-                Location goal;
-                if(m.attackMode==1){
-                    double angle=handSide(p)*(1.65-3.30*progress);
-                    goal=anchor.clone().add(f.clone().multiply(Math.cos(angle)*reach)).add(r.clone().multiply(Math.sin(angle)*reach)).add(0,.10+.35*envelope,0);
-                }else{
-                    double angle=1.48-2.0*progress;
-                    goal=anchor.clone().add(f.clone().multiply(Math.cos(angle)*reach)).add(r.clone().multiply(handSide(p)*.65*(1-progress))).add(0,Math.max(-.95,Math.sin(angle)*reach),0);
-                }
-                m.ball=clip(anchor,clip(old,goal));
-                if(t>=4){strike(p,m,old,m.ball,number("hammer","sweep-hit-radius",.60,8));if(t%2==0)p.getWorld().spawnParticle(Particle.CRIT,m.ball,2,.1,.1,.1,.01);}
-                if(t==5)p.getWorld().playSound(anchor,Sound.ENTITY_PLAYER_ATTACK_SWEEP,1f,.65f);
-            }else m.returning=true;
-        }else{
-            int launch=m.attackMode==3?5:10;
-            if(t<launch){
-                double a=handSide(p)*(Math.PI/2-t*.82),reach=.45+t*.13;
-                Location goal=m.attackMode==3?anchor.clone().subtract(f.clone().multiply(.45)).add(r.clone().multiply(handSide(p)*.35)).add(0,.35,0):anchor.clone().add(0,.95,0).add(f.clone().multiply(Math.cos(a)*reach)).add(r.clone().multiply(Math.sin(a)*reach));
-                m.ball=clip(anchor,goal);
-            }else{
-                if(t==launch||m.velocity.lengthSquared()<.00001&&!m.returning){m.velocity=m.direction.clone().multiply(m.attackMode==3?1.65:1.35);p.getWorld().playSound(anchor,Sound.ENTITY_FIREWORK_ROCKET_BLAST,.9f,.7f);}
-                if(t<21&&!m.returning){
-                    Location desired=m.ball.clone().add(m.velocity),clipped=clip(m.ball,desired);
-                    Vector offset=clipped.toVector().subtract(anchor.toVector());
-                    if(offset.length()>max){clipped=anchor.clone().add(offset.normalize().multiply(max));m.returning=true;}
-                    if(clipped.distanceSquared(desired)>.01){m.returning=true;p.getWorld().playSound(clipped,Sound.BLOCK_ANVIL_LAND,.6f,1.4f);}
-                    m.ball=clip(anchor,clipped);m.velocity.multiply(.99).add(new Vector(0,-.035,0));strike(p,m,old,m.ball,number("hammer","throw-hit-radius",.55,8));
-                    p.getWorld().spawnParticle(Particle.FLAME,m.ball,4,.14,.14,.14,.025);
-                }else m.returning=true;
+    // A physical contact is independent of the chain reaching full extension.
+    private Location hammerContact(Motion m, Location from, Location goal, int tick) {
+        Vector travel=goal.toVector().subtract(from.toVector());
+        double length=travel.length();
+        if(length<.001)return goal;
+        travel.normalize();
+        World world=from.getWorld();
+        RayTraceResult hit=world.rayTraceBlocks(from,travel,length,FluidCollisionMode.NEVER,true);
+        if(hit==null || hit.getHitBlock()==null)return goal;
+        Vector normal=hit.getHitBlockFace()==null ? travel.clone().multiply(-1) : hit.getHitBlockFace().getDirection();
+        Location point=hit.getHitPosition().toLocation(world).add(normal.clone().multiply(.09));
+        if(m.impactTick<0){
+            m.impactTick=tick;
+            m.returning=true;
+            var data=hit.getHitBlock().getBlockData();
+            world.spawnParticle(Particle.BLOCK,point,46,.23,.21,.23,.32,data);
+            world.spawnParticle(Particle.CLOUD,point,9,.15,.1,.15,.09);
+            world.playSound(point,Sound.ENTITY_GENERIC_EXPLODE,.65f,.69f);
+            world.playSound(point,data.getSoundGroup().getBreakSound(),1.45f,.67f);
+            Vector a=normal.clone().crossProduct(Math.abs(normal.getY())>.9
+                    ?new Vector(1,0,0):new Vector(0,1,0)).normalize();
+            Vector b=normal.clone().crossProduct(a);
+            for(int i=0;i<20;i++){
+                double angle=i*Math.PI/10;
+                Vector radial=a.clone().multiply(Math.cos(angle)).add(b.clone().multiply(Math.sin(angle)));
+                Location rim=point.clone().add(radial.clone().multiply(.54));
+                world.spawnParticle(Particle.BLOCK,rim,3,.09,.09,.09,.16,data);
+                Vector spray=radial.multiply(.66).add(normal.clone().multiply(.45+(i%4)*.17));
+                world.spawnParticle(Particle.CRIT,rim,0,spray.getX(),spray.getY(),spray.getZ(),.55);
             }
         }
-        if(m.returning){
-            Location goal=restingBall(p);Vector d=goal.toVector().subtract(m.ball.toVector());
-            if(d.length()<.22)return false;
-            m.ball=clip(m.ball,m.ball.clone().add(d.normalize().multiply(Math.min(1.25,m.ball.distance(goal)))));
+        return point;
+    }
+
+    private boolean hammer(Player p,Motion m,int t){
+        Location anchor=hammerAnchor(p),old=m.ball.clone();
+        Vector f=forward(p),r=right(f);
+        double max=Math.max(.1,number("hammer","range",7,128));
+        boolean sweep=m.attackMode==1||m.attackMode==2;
+        int launch=m.attackMode==3?4:7;
+        boolean live=sweep?t>=4:t>=launch;
+        if(!m.returning){
+            Location goal;
+            if(sweep){
+                double phase=Math.min(1,t/14.0);
+                double stroke=SwingTiming.sweep(phase);
+                double span=Math.sin(Math.PI*phase);
+                double reach=Math.min(max,.65+Math.max(0,max-.65)*span*(3.7/6.35));
+                if(m.attackMode==1){
+                    double yaw=handSide(p)*(1.78-3.56*stroke);
+                    goal=anchor.clone().add(f.multiply(Math.cos(yaw)*reach))
+                        .add(r.multiply(Math.sin(yaw)*reach)).add(0,.06+.41*span,0);
+                }else{
+                    double pitch=1.72-2.55*stroke;
+                    goal=anchor.clone().add(f.multiply(Math.cos(pitch)*reach))
+                        .add(r.multiply(handSide(p)*.55*(1-stroke))).add(0,Math.sin(pitch)*reach,0);
+                }
+                if(t==6)p.getWorld().playSound(anchor,Sound.ENTITY_PLAYER_ATTACK_SWEEP,1f,.65f);
+                if(t>=14)m.returning=true;
+            }else if(t<launch){
+                double phase=t/(double)launch;
+                double angle=handSide(p)*(Math.PI/2-5.9*phase*phase);
+                double reach=.46+phase*.94;
+                goal=m.attackMode==3
+                    ?anchor.clone().subtract(f.multiply(.71*phase)).add(r.multiply(handSide(p)*.38)).add(0,.82*phase,0)
+                    :anchor.clone().add(0,.94*phase,0).add(f.multiply(Math.cos(angle)*reach)).add(r.multiply(Math.sin(angle)*reach));
+            }else{
+                if(m.velocity.lengthSquared()<.00001){
+                    m.velocity=m.direction.clone().multiply(m.attackMode==3?2.08:1.86);
+                    p.getWorld().playSound(anchor,Sound.ENTITY_FIREWORK_ROCKET_BLAST,.9f,.7f);
+                }
+                goal=old.clone().add(m.velocity);
+                m.velocity.multiply(.88).add(new Vector(0,-.079,0));
+                if(t>=20)m.returning=true;
+            }
+            Vector offset=goal.toVector().subtract(anchor.toVector());
+            if(offset.lengthSquared()>max*max){
+                goal=anchor.clone().add(offset.normalize().multiply(max));
+                if(!sweep && live)m.returning=true;
+            }
+            Location contact=live?hammerContact(m,old,goal,t):clip(old,goal);
+            m.ball=clip(anchor,contact);
+            if(live){
+                strike(p,m,old,m.ball,sweep?number("hammer","sweep-hit-radius",.60,8):number("hammer","throw-hit-radius",.55,8));
+                p.getWorld().spawnParticle(Particle.CRIT,m.ball,3,.09,.09,.09,.02);
+            }
+        }else{
+            if(m.recallTick<0)m.recallTick=t;
+            int age=t-m.recallTick;
+            if(age>=(m.impactTick<0?0:2)){
+                Location goal=restingBall(p);
+                Vector d=goal.toVector().subtract(m.ball.toVector());
+                double distance=d.length();
+                if(distance<.18)return false;
+                double speed=SwingTiming.recall(age-(m.impactTick<0?0:2),distance);
+                m.ball=clip(m.ball,m.ball.clone().add(d.multiply(speed/distance)));
+            }
         }
-        drawHammer(p,m,t,true);return t<HAMMER_TICKS;
+        m.lag.multiply(.44).add(old.toVector().subtract(m.ball.toVector()).multiply(.25));
+        drawHammer(p,m,t,true);
+        return t<HAMMER_TICKS;
     }
     private static final Particle.DustOptions BLUE=new Particle.DustOptions(Color.fromRGB(65,155,255),1.0f),PINK=new Particle.DustOptions(Color.fromRGB(240,105,255),.8f),WHITE=new Particle.DustOptions(Color.fromRGB(210,245,255),.6f);
     // Elevation from horizontal, longest feathers at the upper edge.

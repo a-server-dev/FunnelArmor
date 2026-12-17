@@ -406,7 +406,7 @@ final class GundamFieldEquipment implements Listener {
             ShotSound.GATLING.play(player.getLocation(), 1.24f);
             for (int i=0;i<mountTicks("waverider.vulcan-shots",2,1,32);i++)
                 fireMountedShot(player, mounts.weaponPort(player, ports[i%ports.length], 11.63, 15.44),
-                        mountNumber("waverider.vulcan-range",18,0.1,256), mountDamage("waverider.vulcan-damage",1.6), Color.fromRGB(255, 210, 90), false, mountNumber("waverider.vulcan-hit-radius",0.22,0.01,8), null, 0f);
+                        mountNumber("waverider.vulcan-range",18,0.1,256), mountDamage("waverider.vulcan-damage",1.6), Color.fromRGB(255, 210, 90), false, mountNumber("waverider.vulcan-hit-radius",0.22,0.01,8), RifleLight.Hue.GOLD, .075f);
         }
     }
 

@@ -42,7 +42,7 @@ def save(path,data):
 
 for kind in ['beam','flare','ring','impact']:
     light,alpha = sprite(kind)
-    for tone, color in dict(rose=[255,26,121],green=[32,255,87],cyan=[24,175,255],mint=[8,255,186]).items():
+    for tone, color in dict(rose=[255,26,121],green=[32,255,87],cyan=[24,175,255],mint=[8,255,186],gold=[255,170,16]).items():
         name = 'rifle_fx_'+tone+'_'+kind
         rgb = color+(255-np.array(color))*np.clip(light[...,None],0,1)
         pixels = np.dstack([rgb,255*np.clip(alpha,0,1)])

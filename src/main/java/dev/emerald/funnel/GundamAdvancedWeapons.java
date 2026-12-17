@@ -200,7 +200,7 @@ final class GundamAdvancedWeapons implements Listener {
         return p.getWorld().spawn(p.getLocation(),ItemDisplay.class,d->{
             d.setItemStack(model(id));d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
             d.setBillboard(Display.Billboard.FIXED);d.setPersistent(false);d.setGravity(false);
-            d.setInvulnerable(true);d.setSilent(true);d.setTeleportDuration(0);
+            d.setInvulnerable(true);d.setSilent(true);d.setTeleportDuration(id.startsWith("epyon_rod_") ? 1 : 0);
             d.setInterpolationDuration(1);d.getPersistentDataContainer().set(marker,PersistentDataType.BYTE,(byte)1);
         });
     }
@@ -233,7 +233,6 @@ final class GundamAdvancedWeapons implements Listener {
                 for(int i=0;i<WINGS;i++)s.parts.add(spawn(p,FreedomWingLayout.model(i%5)));
                 for(int i=0;i<2;i++)s.parts.add(spawn(p,"freedom_balaena"));
                 for(int i=0;i<2;i++)s.parts.add(spawn(p,"freedom_railgun"));
-                s.parts.add(spawn(p,"freedom_lupus_rifle"));
             }
         }
         return s;
@@ -411,6 +410,7 @@ final class GundamAdvancedWeapons implements Listener {
                 if(now<s.nextShot)return;s.nextShot=now+settingTicks("epyon.rod-cooldown-ticks",26);s.attackStart=now;s.hit.clear();s.pull=false;
                 rememberShot(p,s,now);
                 s.rodMotion=s.rodSequence++ & 3;
+                p.swingOffHand();
                 p.getWorld().playSound(p.getLocation(),Sound.ENTITY_PLAYER_ATTACK_SWEEP,1.2f,.65f);
             }
             case "freedom"->{
@@ -472,20 +472,20 @@ final class GundamAdvancedWeapons implements Listener {
         Location joint=at(p,f,r,side*.48,.39,.20);
         boolean equipped=epyonOffhand.equipped(p);
         long elapsed=s.attackStart<0?999:now-s.attackStart;
-        boolean attacking=equipped&&elapsed>=0&&elapsed<18;
-        if(!equipped||elapsed>=24)s.attackStart=-1;
+        boolean attacking=equipped&&elapsed>=0&&elapsed<13;
+        if(!equipped||elapsed>=18)s.attackStart=-1;
         Vector look=p.getEyeLocation().getDirection().normalize();
         Vector aimRight=right(f);
         Vector aimUp=look.clone().crossProduct(aimRight).normalize();
-        double deployed=equipped&&elapsed<24?smooth(Math.min(1,Math.min((elapsed+1)/5.0,(24-elapsed)/7.0))):0;
+        double deployed=equipped&&elapsed<18?smooth(Math.min(1,Math.min((elapsed+1)/4.0,(18-elapsed)/5.0))):0;
         boolean striking=attacking&&elapsed>=4;
         if(equipped&&elapsed==5)p.getWorld().playSound(p.getLocation(),Sound.ENTITY_PLAYER_ATTACK_SWEEP,.8f,1.45f);
         boolean blocked=false;
         for(int i=0;i<ROD_LINKS;i++){
             double u=(i+.5)/ROD_LINKS;
             // Delayed angular wave: each link follows the previous one, including recovery.
-            double phase=Math.max(0,Math.min(1,(elapsed-2.0-u*3.5)/12.0));
-            double stroke=smooth(phase);
+            double phase=Math.max(0,Math.min(1,(elapsed-1.0-u*3.0)/8.0));
+            double stroke=smooth(phase) - .075*Math.sin(2*Math.PI*phase);
             double wave=Math.sin(phase*Math.PI*2-u*3.2)*Math.sin(phase*Math.PI);
             double yaw=0,pitch=0;
             switch(s.rodMotion){
@@ -498,7 +498,7 @@ final class GundamAdvancedWeapons implements Listener {
                     yaw=radius*Math.cos(twist);pitch=radius*Math.sin(twist);
                 }
             }
-            double recoil=elapsed>=17?Math.max(0,1-(elapsed-17)/7.0):1;
+            double recoil=elapsed>=12?Math.max(0,1-(elapsed-12)/6.0):1;
             Vector moving=look.clone().multiply(Math.cos(yaw)*Math.cos(pitch))
                 .add(aimRight.clone().multiply(Math.sin(yaw)*Math.cos(pitch)))
                 .add(aimUp.clone().multiply(Math.sin(pitch)));
@@ -699,12 +699,6 @@ final class GundamAdvancedWeapons implements Listener {
             if(hipDirection.lengthSquared()<1e-8)hipDirection=new Vector(0,-1,0);
             aim(s.parts.get(13+i),hip,hipDirection,0,(float)(.53+(FREEDOM_HIP_SCALE-.53)*c));
         }
-        // Keep the rifle grip at the right hand, not floating at shoulder height.
-        double handSide=p.getMainHand()==org.bukkit.inventory.MainHand.RIGHT?-1:1;
-        Location hand=at(p,f,r,handSide*.315,.84-(p.isSneaking()?.19:0),.105);
-        Vector rifleDirection=look.clone().add(new Vector(0,-.16*(1-c),0));
-        if(rifleDirection.lengthSquared()<1e-8)rifleDirection=f.clone();
-        aim(s.parts.get(15),hand,rifleDirection,0,FREEDOM_RIFLE_SCALE);
     }
     private Location aimPoint(Player p,double range){
         Location eye=p.getEyeLocation();Vector d=eye.getDirection();
@@ -731,21 +725,26 @@ final class GundamAdvancedWeapons implements Listener {
         boolean full=s.freedomMode.fullBurst();
         int[] guns=full?new int[]{11,12,13,14,15}:new int[]{15};
         for(int i=0;i<guns.length;i++){
-            int index=guns[i];ItemDisplay gun=s.parts.get(index);
-            float gunScale=index<=12?FREEDOM_SHOULDER_SCALE:index<=14?FREEDOM_HIP_SCALE:FREEDOM_RIFLE_SCALE;
-            double reach=(index<=12?21:20.5)*gunScale/16;
-            Location pivot=gun.getLocation();
+            int index=guns[i];
             Location end=locks.isEmpty()?focus:locks.get(i%locks.size()).getEyeLocation();
-            Vector d=end.toVector().subtract(pivot.toVector());
-            if(d.lengthSquared()>.001) d.normalize();
-            else d=look.clone();
-            aim(gun,pivot,d,0,gunScale);
-            Location muzzle=pivot.clone().add(d.clone().multiply(reach));
+            Location muzzle;
             if(index==15){
-                // Lupus pivots at the grip. The bore is 3.1 model units above it.
-                Location up=pivot.clone().setDirection(d);
-                up.setPitch(up.getPitch()-90);
-                muzzle.add(up.getDirection().multiply(3.1*gunScale/16));
+                // The client renders the main-hand item. Only estimate the beam origin.
+                Vector right=right(front(p)).multiply(p.getMainHand()==org.bukkit.inventory.MainHand.RIGHT?-1:1);
+                Vector up=right(front(p)).crossProduct(look).multiply(-1);
+                Location hand=p.getEyeLocation().add(right.multiply(.32)).subtract(up.multiply(.50));
+                Vector aim=end.toVector().subtract(hand.toVector());
+                double distance=aim.length();
+                muzzle=distance<.01?hand:hand.add(aim.multiply(Math.min(.65,20.5*FREEDOM_RIFLE_SCALE/16/distance)));
+            }else{
+                ItemDisplay gun=s.parts.get(index);
+                float gunScale=index<=12?FREEDOM_SHOULDER_SCALE:FREEDOM_HIP_SCALE;
+                Location pivot=gun.getLocation();
+                Vector d=end.toVector().subtract(pivot.toVector());
+                if(d.lengthSquared()>.001)d.normalize();
+                else d=look.clone();
+                aim(gun,pivot,d,0,gunScale);
+                muzzle=pivot.clone().add(d.multiply((index<=12?21:20.5)*gunScale/16));
             }
             FreedomTracer tracer = index <= 12 ? FreedomTracer.SHOULDER
                     : index <= 14 ? FreedomTracer.RAIL : FreedomTracer.RIFLE;
@@ -808,26 +807,13 @@ final class GundamAdvancedWeapons implements Listener {
                 new Particle.DustOptions(Color.fromRGB(255,248,196),.75f));
             return;
         }
-        if (tracer == FreedomTracer.RIFLE) {
-            RifleLight.draw(plugin, muzzle, d, length, RifleLight.Hue.GREEN, .19f, impact);
-        } else if (tracer == FreedomTracer.RAIL) {
-            // A thin gold tracer and isolated white impact sparks.
-            for (double x = 0; x <= length; x += .72) {
-                Location point = muzzle.clone().add(d.clone().multiply(x));
-                w.spawnParticle(Particle.DUST, point, 1, 0, 0, 0, 0, dust);
-            }
-        } else {
-            boolean shoulder = tracer == FreedomTracer.SHOULDER;
-            var core = new Particle.DustOptions(Color.fromRGB(245, 250, 255), size * .60f);
-            for (double x = 0; x <= length; x += .48) {
-                Location point = muzzle.clone().add(d.clone().multiply(x));
-                double spread = shoulder ? .10 : .035;
-                w.spawnParticle(Particle.DUST,point,shoulder ? 6 : 3,spread,spread,spread,0,dust);
-                w.spawnParticle(Particle.DUST,point,1,0,0,0,0,core);
-            }
+        switch (tracer) {
+            case RIFLE -> RifleLight.draw(plugin, muzzle, d, length, RifleLight.Hue.GREEN, .19f, impact);
+            case SHOULDER -> RifleLight.draw(plugin, muzzle, d, length, RifleLight.Hue.ROSE, .34f, impact);
+            case RAIL -> RifleLight.draw(plugin, muzzle, d, length, RifleLight.Hue.GOLD, .105f, impact);
         }
         w.spawnParticle(Particle.FLASH,muzzle,1,0,0,0,0,color);
-        if (tracer != FreedomTracer.RIFLE || impact) w.spawnParticle(Particle.ELECTRIC_SPARK,muzzle.clone().add(d.multiply(length)),5,.10,.10,.10,.02);
+        if (impact) w.spawnParticle(Particle.ELECTRIC_SPARK,muzzle.clone().add(d.multiply(length)),5,.10,.10,.10,.02);
     }
     boolean command(CommandSender sender,String[] args){
         String k=args[0].toLowerCase(Locale.ROOT);

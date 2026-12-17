@@ -83,7 +83,7 @@ final class GundamHeavyWeapons implements Listener {
     private final Map<UUID, Long> toggleDebounce = new HashMap<>();
     private final Set<UUID> slamDamage = new HashSet<>();
 
-    private final ItemStack shieldVisual = displayItem("gp02_atomic_shield");
+    private final EquipmentOffhand atomicShield;
     private final ItemStack reflectorVisual = displayItem("gx_satellite_reflector");
     private final ItemStack cannonVisual = displayItem("gx_satellite_barrel");
     private final ItemStack backpackVisual = displayItem("gx_twin_satellite_controller");
@@ -105,6 +105,13 @@ final class GundamHeavyWeapons implements Listener {
 
     GundamHeavyWeapons(JavaPlugin plugin) {
         this.plugin = plugin;
+        ItemStack shield = new ItemStack(Material.SHIELD);
+        ItemMeta meta = shield.getItemMeta();
+        meta.setItemModel(new NamespacedKey("funnel", "gp02_atomic_shield"));
+        meta.displayName(Component.text("§fGP02A 耐熱シールド"));
+        meta.setUnbreakable(true);
+        shield.setItemMeta(meta);
+        atomicShield = new EquipmentOffhand(plugin, "gp02_offhand_backup", "gp02_temporary_shield", shield);
         this.kindKey = new NamespacedKey(plugin,"heavy_weapon_type");
         this.uidKey = new NamespacedKey(plugin,"heavy_weapon_serial");
         this.markerKey = new NamespacedKey(plugin,"heavy_weapon_visual");
@@ -131,7 +138,7 @@ final class GundamHeavyWeapons implements Listener {
                 meta.displayName(Component.text("§bGP02A アトミック・バズーカ"));
                 meta.setItemModel(new NamespacedKey("funnel","gp02_atomic_bazooka"));
                 meta.lore(List.of(
-                    Component.text("§7保持中: 耐熱シールドが左側へ展開"),
+                    Component.text("§7保持中: 耐熱シールドをオフハンドに装備"),
                     Component.text("§e右クリック: 装填開始 / 装填完了後に手動発射"),
                     Component.text("§7着弾: 広範囲に衝撃波と煙")));
             }
@@ -222,11 +229,13 @@ final class GundamHeavyWeapons implements Listener {
             for(ItemDisplay d:world.getEntitiesByClass(ItemDisplay.class))
                 if(d.getPersistentDataContainer().has(markerKey,PersistentDataType.BYTE))
                     d.remove();
+        Bukkit.getPluginManager().registerEvents(atomicShield,plugin);
         Bukkit.getPluginManager().registerEvents(this,plugin);
         Bukkit.getScheduler().runTaskTimer(plugin,this::tick,1L,1L);
     }
 
     void stop() {
+        for (Player p : Bukkit.getOnlinePlayers()) atomicShield.restore(p);
         for(UUID owner:new ArrayList<>(visuals.keySet())) clear(owner);
         charging.clear();
         fireDebounce.clear();
@@ -263,13 +272,7 @@ final class GundamHeavyWeapons implements Listener {
         Visuals v=visuals.get(owner);
         if(v!=null && !v.kind.equals(kind)) {clear(owner);v=null;}
         if(v==null){v=new Visuals();v.kind=kind;visuals.put(owner,v);}
-        if(ATOMIC.equals(kind)) {
-            if(v.shield==null || !v.shield.isValid()
-                    || !v.shield.getWorld().equals(player.getWorld())) {
-                if(v.shield!=null&&v.shield.isValid())v.shield.remove();
-                v.shield=display(player,shieldVisual,1.03f);
-            }
-        } else if(SATELLITE.equals(kind)) {
+        if(SATELLITE.equals(kind)) {
             if(v.shield==null || !v.shield.isValid() || v.shield.getWorld()!=player.getWorld()) {
                 if(v.shield!=null&&v.shield.isValid())v.shield.remove();
                 v.shield=display(player,backpackVisual,1.08f);
@@ -310,14 +313,7 @@ final class GundamHeavyWeapons implements Listener {
     private void updateVisuals(Player player,Visuals v) {
         Location base=player.getLocation();
         Vector front=front(base),right=new Vector(front.getZ(),0,-front.getX());
-        if(ATOMIC.equals(v.kind)) {
-            // The physical GP02 shield is a large front-facing radiator,
-            // close to the LEFT forearm and out of the bazooka's muzzle.
-            Location position=around(base,front,right,.69,.59,.32);
-            position.setYaw(base.getYaw()+7);
-            position.setPitch(0);
-            v.shield.teleport(position);
-        } else if(SATELLITE.equals(v.kind)) {
+        if(SATELLITE.equals(v.kind)) {
             double rate=1.0/ticks("satellite.open-ticks",22,5,80);
             v.progress=Math.max(0,Math.min(1,v.progress+(v.opened?rate:-rate)));
             double p=v.progress*v.progress*(3-2*v.progress);
@@ -525,6 +521,8 @@ final class GundamHeavyWeapons implements Listener {
         for(Player p:Bukkit.getOnlinePlayers()) {
             if(!p.isDead())migrateMace(p);
             String k=kind(p);
+            if (!p.isDead() && ATOMIC.equals(k) && enabled(k)) atomicShield.equip(p);
+            else if (!p.isDead()) atomicShield.recoverIfNeeded(p);
             if(!k.isEmpty()&&!p.isDead()&&enabled(k)&&!k.equals(MACE)) {
                 ensureVisuals(p,k);
                 updateVisuals(p,visuals.get(p.getUniqueId()));
@@ -968,8 +966,8 @@ final class GundamHeavyWeapons implements Listener {
         return true;
     }
 
-    @EventHandler public void onQuit(PlayerQuitEvent e){restoreMace(e.getPlayer());clear(e.getPlayer().getUniqueId());}
-    @EventHandler public void onDeath(PlayerDeathEvent e){restoreMace(e.getEntity());clear(e.getEntity().getUniqueId());}
-    @EventHandler public void onWorld(PlayerChangedWorldEvent e){restoreMace(e.getPlayer());clear(e.getPlayer().getUniqueId());}
-    @EventHandler public void onHeld(PlayerItemHeldEvent e){restoreMace(e.getPlayer());clear(e.getPlayer().getUniqueId());}
+    @EventHandler public void onQuit(PlayerQuitEvent e){atomicShield.restore(e.getPlayer());restoreMace(e.getPlayer());clear(e.getPlayer().getUniqueId());}
+    @EventHandler public void onDeath(PlayerDeathEvent e){atomicShield.onDeath(e);restoreMace(e.getEntity());clear(e.getEntity().getUniqueId());}
+    @EventHandler public void onWorld(PlayerChangedWorldEvent e){atomicShield.restore(e.getPlayer());restoreMace(e.getPlayer());clear(e.getPlayer().getUniqueId());}
+    @EventHandler public void onHeld(PlayerItemHeldEvent e){atomicShield.restore(e.getPlayer());restoreMace(e.getPlayer());clear(e.getPlayer().getUniqueId());}
 }

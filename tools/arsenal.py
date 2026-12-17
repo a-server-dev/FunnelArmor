@@ -46,6 +46,26 @@ def box(x, y, z, w, h, d, c, label="Armor", axis="z", angle=0, lit=False):
 
 
 def save():
+    if name in ("gp02_atomic_shield", "epyon_shield", "freedom_lupus_rifle"):
+        display = model["display"]
+        for hand, sign in (("lefthand", 1), ("righthand", -1)):
+            if name == "freedom_lupus_rifle":
+                # Grip is at model origin. Barrel runs toward local +Z.
+                first = ([-72, 0, 180], [0, 1.4, 1], 0.86)
+                third = ([-80, 0, 180], [0, 0, 0], 1.02)
+            elif name == "gp02_atomic_shield":
+                first = ([21, 152 * sign, 0], [0.3, -2.7, -5.4], 0.91)
+                third = ([65, 165 * sign, 0], [-5.5 * sign, -1, 0], 1.23)
+            else:
+                first = ([23, -19 * sign, 0], [0.3, -2.4, -5], 1.04)
+                third = ([65, -15 * sign, 0], [6 * sign, 2, -2 * sign], 1.24)
+            for mode, (rotation, translation, scale) in (
+                ("firstperson", first),
+                ("thirdperson", third),
+            ):
+                display[mode + "_" + hand] = dict(
+                    rotation=rotation, translation=translation, scale=[scale] * 3
+                )
     model["elements"] = parts
 
     def write(path, obj):
@@ -59,6 +79,8 @@ def save():
     if not path.exists():
         return
     bb = json.loads(path.read_text())
+    if name in ("gp02_atomic_shield", "epyon_shield", "freedom_lupus_rifle"):
+        bb["display"] = model["display"]
 
     def uid(i):
         return str(uuid.uuid5(uuid.NAMESPACE_URL, name + "/" + str(i)))
@@ -270,7 +292,7 @@ for key in [
 
 def shields():
     start("gp02_atomic_shield")
-    # Fixed display cancels the vanilla half turn. The pilot faces local +Z.
+    # The face points along +Z, matching the native hammer shield pose.
     # The radiator is broad at the shoulders, with a projecting central boss.
     for i in range(32):
         y = 1.6 + (i + 0.5) * 0.83
@@ -354,6 +376,12 @@ def shields():
     box(8, 8.51, 10.23, 3.88, 2.64, 1.23, 5, "Central join")
     box(8, 23.88, 10.26, 6.43, 1.25, 1.09, 4, "Crown joint")
     box(8, 25.86, 9.63, 6.86, 3.52, 1.36, 5, "Crown")
+    # Center the old display-mounted radiator on the offhand grip.
+    for e in parts:
+        for point in [e["from"], e["to"]] + (
+            [e["rotation"]["origin"]] if "rotation" in e else []
+        ):
+            point[1] = round(point[1] - 6.88, 5)
     save()
 
     start("epyon_shield")
