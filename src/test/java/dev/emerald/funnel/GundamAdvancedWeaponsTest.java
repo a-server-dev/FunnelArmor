@@ -150,6 +150,18 @@ class GundamAdvancedWeaponsTest {
         }
         assertEquals(180,display.getAsJsonObject("fixed").getAsJsonArray("rotation").get(1).getAsInt());
     }
+    @Test void radiatorClearsTorsoAndShowsCrestInGui() throws Exception {
+        var pose=JsonParser.parseString(Files.readString(Path.of(
+                "resourcepack/assets/funnel/models/item/gp02_atomic_shield.json")))
+                .getAsJsonObject().getAsJsonObject("display");
+        for(String side:List.of("left","right")){
+            var hand=pose.getAsJsonObject("thirdperson_"+side+"hand");
+            assertTrue(hand.getAsJsonArray("translation").get(0).getAsDouble()>=6);
+            assertEquals(1.23,hand.getAsJsonArray("scale").get(0).getAsDouble(),.001);
+        }
+        double yaw=pose.getAsJsonObject("gui").getAsJsonArray("rotation").get(1).getAsDouble();
+        assertTrue(Math.cos(Math.toRadians(yaw))>.8);
+    }
     @Test void handheldModelsAreVisibleInBothHands() throws Exception {
         for (String id:List.of("gp02_atomic_shield","freedom_lupus_rifle")) {
             var display=JsonParser.parseString(Files.readString(Path.of("resourcepack/assets/funnel/models/item",id+".json")))

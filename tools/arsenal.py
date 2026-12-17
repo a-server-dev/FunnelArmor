@@ -48,6 +48,8 @@ def box(x, y, z, w, h, d, c, label="Armor", axis="z", angle=0, lit=False):
 def save():
     if name in ("gp02_atomic_shield", "epyon_shield", "freedom_lupus_rifle"):
         display = model["display"]
+        if name == "gp02_atomic_shield":
+            display["gui"]["rotation"] = [12, 24, 0]
         for hand, sign in (("lefthand", 1), ("righthand", -1)):
             if name == "freedom_lupus_rifle":
                 # Grip is at model origin. Barrel runs toward local +Z.
@@ -55,7 +57,8 @@ def save():
                 third = ([-80, 0, 180], [0, 0, 0], 1.02)
             elif name == "gp02_atomic_shield":
                 first = ([21, 152 * sign, 0], [0.3, -2.7, -5.4], 0.91)
-                third = ([65, 165 * sign, 0], [-5.5 * sign, -1, 0], 1.23)
+                # Minecraft mirrors the X translation for the left hand.
+                third = ([65, 165 * sign, 0], [6.5, -1, 0], 1.23)
             else:
                 first = ([23, -19 * sign, 0], [0.3, -2.4, -5], 1.04)
                 third = ([65, -15 * sign, 0], [6 * sign, 2, -2 * sign], 1.24)
