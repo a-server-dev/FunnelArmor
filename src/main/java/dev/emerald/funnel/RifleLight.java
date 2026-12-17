@@ -20,7 +20,10 @@ import org.joml.Vector3f;
 /** Visual timing is independent of the already resolved hitscan. */
 final class RifleLight {
     private static final Set<ItemDisplay> active = new HashSet<>();
-    private static final int ARRIVAL = 4;
+    private static final int START = 2; // Allow the client to receive the initial pose.
+    private static final int FLIGHT = 1;
+    private static final int ARRIVAL = START + FLIGHT;
+    private static final int FADE = 2;
 
     enum Hue {
         ROSE(0xff398c), GREEN(0x35ff75), CYAN(0x36cdff), MINT(0x24ffbf);
@@ -54,31 +57,31 @@ final class RifleLight {
         double initial = Math.min(length, 1.35);
         float diameter = width * 4;
         ItemDisplay beam = spawn(origin, hue.model("beam"), false, segment(axis, initial, diameter));
-        animate(plugin, beam, 2, 2, segment(axis, length, diameter));
-        animate(plugin, beam, ARRIVAL+1, 3, segment(axis, length, width*.42f));
-        expire(plugin, beam, ARRIVAL+5);
+        animate(plugin, beam, START, FLIGHT, segment(axis, length, diameter));
+        animate(plugin, beam, ARRIVAL+1, FADE, segment(axis, length, width*.42f));
+        expire(plugin, beam, ARRIVAL+FADE+2);
 
         // A camera-facing pulse remains visible looking straight down the beam.
         Location front = origin.clone().add(axis.clone().multiply(initial));
         Location tip = origin.clone().add(axis.clone().multiply(length));
         ItemDisplay head = spawn(front, hue.model("flare"), true, flare(size*.68f));
-        head.setTeleportDuration(2);
+        head.setTeleportDuration(FLIGHT);
         plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
             if (head.isValid() && tip.isChunkLoaded()) head.teleport(tip);
-        }, 2);
+        }, START);
         expire(plugin, head, ARRIVAL+1);
 
         ItemDisplay ring = spawn(origin, hue.model("ring"), false, segment(axis, 0, size*.12f));
-        animate(plugin, ring, 2, 2, segment(axis, 0, size*.435f));
+        animate(plugin, ring, START, FLIGHT, segment(axis, 0, size*.435f));
         expire(plugin, ring, ARRIVAL);
         ItemDisplay flash = spawn(origin, hue.model("flare"), true, flare(size*.46f));
-        animate(plugin, flash, 2, 2, flare(.01f));
+        animate(plugin, flash, START, FLIGHT, flare(.01f));
         expire(plugin, flash, ARRIVAL);
 
         var dust = new Particle.DustTransition(Color.WHITE, Color.fromRGB(hue.rgb), .85f);
-        for (int phase = 0; phase < 3; phase++) {
-            double from = phase == 0 ? 0 : initial + (length-initial)*(phase-1)/2;
-            double to = initial + (length-initial)*phase/2;
+        for (int phase = 0; phase <= FLIGHT; phase++) {
+            double from = phase == 0 ? 0 : initial + (length-initial)*(phase-1)/FLIGHT;
+            double to = initial + (length-initial)*phase/FLIGHT;
             if (from >= to) continue;
             plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
                 if (!beam.isValid()) return;
@@ -87,7 +90,7 @@ final class RifleLight {
                     Location point = origin.clone().add(axis.clone().multiply(x));
                     point.getWorld().spawnParticle(Particle.DUST_COLOR_TRANSITION,point,1,0,0,0,0,dust);
                 }
-            }, phase+2);
+            }, phase+START);
         }
         if (impact) burst(plugin, origin, axis, length, hue, width);
     }

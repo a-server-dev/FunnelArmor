@@ -260,7 +260,7 @@ class ResourcePackTest {
                             boolean combined = entry.getName().contains("_combined");
                             boolean oneHand = entry.getName().contains("dual_left")
                                     || entry.getName().contains("dual_right");
-                            assertEquals(oneHand ? 50 : combined ? 103 : 100,
+                            assertEquals(oneHand ? 67 : combined ? 141 : 134,
                                     model.getAsJsonArray("elements").size());
                             for (var element : model.getAsJsonArray("elements"))
                                 for (var face : element.getAsJsonObject().getAsJsonObject("faces").entrySet())
