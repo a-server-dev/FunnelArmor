@@ -653,6 +653,40 @@ class ResourcePackTest {
     }
 
     @Test
+    void aerialFlightModelsStaySlimAndUseOnlyTheFixedContext() throws Exception {
+        var assets = new java.util.HashMap<String, JsonObject>();
+        try (var zip = new ZipInputStream(getClass().getResourceAsStream("/funnel-pack.zip"))) {
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                if (entry.getName().contains("/aerial_v2_bit_") && entry.getName().endsWith(".json"))
+                    assets.put(entry.getName(), parse(zip.readAllBytes()));
+            }
+        }
+        for (int i = 1; i <= 11; i++) {
+            String id = String.format(java.util.Locale.ROOT, "aerial_v2_bit_%02d", i);
+            var select = assets.get("assets/funnel/items/" + id + ".json").getAsJsonObject("model");
+            assertEquals("minecraft:display_context", select.get("property").getAsString());
+            var flight = select.getAsJsonArray("cases").get(0).getAsJsonObject();
+            assertEquals("fixed", flight.get("when").getAsString());
+            assertEquals("funnel:flight/" + id, flight.getAsJsonObject("model").get("model").getAsString());
+            assertEquals("funnel:item/" + id, select.getAsJsonObject("fallback").get("model").getAsString());
+            double original = 0;
+            for (String folder : new String[]{"item", "flight"}) {
+                var model = assets.get("assets/funnel/models/" + folder + "/" + id + ".json");
+                double lo = 32, hi = -16;
+                for (var part : model.getAsJsonArray("elements")) {
+                    var cube = part.getAsJsonObject();
+                    lo = Math.min(lo, cube.getAsJsonArray("from").get(2).getAsDouble());
+                    hi = Math.max(hi, cube.getAsJsonArray("to").get(2).getAsDouble());
+                }
+                assertTrue(hi > lo);
+                if (folder.equals("item")) original = hi - lo;
+                else assertTrue(hi - lo < original * .85, id);
+            }
+        }
+    }
+
+    @Test
     void approved3DControllerAndHandModelsHaveExpectedTransforms() throws Exception {
         java.util.Map<String, JsonObject> found = new java.util.HashMap<>();
         try (InputStream stream = getClass().getResourceAsStream("/funnel-pack.zip")) {

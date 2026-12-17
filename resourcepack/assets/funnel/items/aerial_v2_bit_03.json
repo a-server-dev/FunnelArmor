@@ -1,6 +1,1 @@
-{
-  "model": {
-    "type": "minecraft:model",
-    "model": "funnel:item/aerial_v2_bit_03"
-  }
-}
+{"model":{"type":"minecraft:select","property":"minecraft:display_context","cases":[{"when":"fixed","model":{"type":"minecraft:model","model":"funnel:flight/aerial_v2_bit_03"}}],"fallback":{"type":"minecraft:model","model":"funnel:item/aerial_v2_bit_03"}}}

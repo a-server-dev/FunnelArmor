@@ -90,6 +90,11 @@ for side in (-1,1):
     flank(16.44,8.87,1.45,1.34,.53,.15,blue,22.5)
     flank(18.99,8.59,1.45,.69,.27,.1,gold)
     flank(15.31,7.65,.93,2.69,.48,.61,pearl,-22.5)
+# Show more of the receiver behind the muzzle without stretching the barrel.
+for hand in ('righthand','lefthand'):
+    pose=model['display']['firstperson_'+hand]
+    pose['rotation']=[4,277,0]
+    pose['translation']=[-.25,-1.95,-2.4]
 model['elements']=parts
 path.write_text(json.dumps(model,separators=(',',':'))+'\n')
 print(len(parts))
