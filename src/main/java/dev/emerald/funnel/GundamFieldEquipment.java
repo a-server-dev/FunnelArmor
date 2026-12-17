@@ -638,10 +638,17 @@ final class GundamFieldEquipment implements Listener {
                 true, hitRadius, entity -> shotTarget(player, entity));
         double length = hit == null ? range : hit.getHitPosition().distance(origin.toVector());
         if (hue != null) {
-            // Keep eye-origin shots clear of the shooter's camera.
-            double skip = Math.min(length, .45);
-            RifleLight.draw(plugin, origin.clone().add(direction.clone().multiply(skip)),
-                    direction, length - skip, hue, .20f);
+            Location muzzle = origin.clone();
+            if (origin.distanceSquared(player.getEyeLocation()) < .001) {
+                // Offset the sniper visual below the sight, keeping its exact hit point.
+                double yaw = Math.toRadians(origin.getYaw());
+                Vector right = new Vector(-Math.cos(yaw), 0, -Math.sin(yaw));
+                Vector down = direction.clone().crossProduct(right);
+                muzzle.add(direction.clone().multiply(Math.min(.65, length * .5)))
+                        .add(down.multiply(Math.min(.22, length * .2)));
+            }
+            Vector shot = origin.toVector().add(direction.clone().multiply(length)).subtract(muzzle.toVector());
+            RifleLight.draw(plugin, muzzle, shot, shot.length(), hue, .20f);
         } else {
             var dust = new Particle.DustOptions(color, range > 10 ? 1.2f : 1.7f);
             for (double x = .35; x <= length; x += .55)
