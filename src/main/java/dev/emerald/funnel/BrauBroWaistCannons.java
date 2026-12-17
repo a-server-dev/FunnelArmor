@@ -365,11 +365,6 @@ final class BrauBroWaistCannons implements Listener {
             plugin.getConfig().getDouble("brau-bro.max-burst-damage", 0.5));
         double particleStep = Math.max(.35, Math.min(1.3,
             plugin.getConfig().getDouble("brau-bro.beam-particle-step", .72)));
-        Particle.DustOptions mint = new Particle.DustOptions(
-            Color.fromRGB(105, 240, 191), 1.2f);
-        Particle.DustOptions violet = new Particle.DustOptions(
-            Color.fromRGB(167, 118, 255), 1.0f);
-
         // Aggregate same-tick hits. Minecraft damage i-frames would silently
         // discard 7 out of 8 .damage() calls if rays hit the same mob.
         Map<UUID, Integer> hitCounts = new HashMap<>();
@@ -416,21 +411,8 @@ final class BrauBroWaistCannons implements Listener {
                 victims.put(target.getUniqueId(), target);
             }
 
-            // Every muzzle has its own thin teal beam, with alternating
-            // violet accents and a small energetic terminal flare.
-            int particles = 0;
-            for (double distance = 0; distance <= visualDistance
-                    && particles < 80; distance += particleStep, particles++) {
-                Location at = muzzle.clone().add(
-                    trajectory.clone().multiply(distance));
-                world.spawnParticle(Particle.DUST, at, 1, 0, 0, 0, 0,
-                    particles % 5 == 0 ? violet : mint);
-            }
-            Location tip = muzzle.clone().add(
-                trajectory.clone().multiply(visualDistance));
-            world.spawnParticle(Particle.ELECTRIC_SPARK, tip,
-                hit == null ? 2 : 5, .10, .10, .10, .025);
-            world.spawnParticle(Particle.END_ROD, muzzle, 2, .07, .07, .07, .01);
+            RifleLight.draw(plugin, muzzle, trajectory, visualDistance, RifleLight.Hue.MINT,
+                    .115f, hit != null || obstruction != null, particleStep);
         }
 
         for (Map.Entry<UUID, LivingEntity> victim : victims.entrySet()) {

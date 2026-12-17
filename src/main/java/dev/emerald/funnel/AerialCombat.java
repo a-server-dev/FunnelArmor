@@ -571,17 +571,9 @@ final class AerialCombat implements Listener {
                 FluidCollisionMode.NEVER,true) == null;
     }
 
-    private void beam(World world, Location start, Location end, Color color) {
+    private void beam(Location start, Location end) {
         Vector diff = end.toVector().subtract(start.toVector());
-        double len = diff.length();
-        if (len < .01) return;
-        Vector step = diff.multiply(1/len);
-        Particle.DustOptions dust = new Particle.DustOptions(color, .95f);
-        for (double i=0;i<=Math.min(len,36);i+=.55) {
-            Location at = start.clone().add(step.clone().multiply(i));
-            world.spawnParticle(Particle.DUST,at,1,0,0,0,0,dust);
-        }
-        world.spawnParticle(Particle.END_ROD,end,4,.1,.1,.1,.02);
+        RifleLight.draw(plugin, start, diff, diff.length(), RifleLight.Hue.CYAN, .11f, true, .55);
         ShotSound.BIT.play(start, 1.04f);
     }
 
@@ -603,7 +595,7 @@ final class AerialCombat implements Listener {
         facing.setYaw(facing.getYaw() +
                 (float) plugin.getConfig().getDouble("aerial.bit-yaw-offset-degrees", 90));
         bit.teleport(facing);
-        beam(p.getWorld(),start,end,Color.fromRGB(60,245,255));
+        beam(start,end);
         BeamDamage.hit(target, dblCfg("auto-damage", .5, 0), p);
     }
 

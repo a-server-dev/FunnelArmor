@@ -1364,17 +1364,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
                     muzzle, dir, length, FluidCollisionMode.NEVER, true);
             if (wall != null && wall.getHitPosition().distanceSquared(
                     muzzle.toVector()) < length * length - 0.04) continue;
-            Particle.DustOptions dust = new Particle.DustOptions(
-                    Color.fromRGB(223, 65, 165), 1.0f);
-            for (double distance = 0; distance <= length; distance += 0.45) {
-                Vector point = muzzle.toVector().add(
-                        dir.clone().multiply(distance));
-                player.getWorld().spawnParticle(Particle.DUST,
-                        point.getX(), point.getY(), point.getZ(),
-                        1, 0, 0, 0, 0, dust);
-            }
-            player.getWorld().spawnParticle(Particle.END_ROD, aim,
-                    3, 0.1, 0.1, 0.1, 0.0);
+            RifleLight.draw(this, muzzle, dir, length, RifleLight.Hue.ROSE, .105f, true, .45);
             ShotSound.BIT.play(muzzle, 1.14f);
             if (target.isValid() && !target.isDead()) {
                 BeamDamage.hit(target, DamageSettings.read(getConfig(),"qubeley.damage",0.5), player);
@@ -1717,7 +1707,6 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
             shotAimTargets.remove(player.getUniqueId());
         }
         double step = Math.max(0.1, getConfig().getDouble("beam.particle-step", 0.45));
-        Particle.DustOptions dust = new Particle.DustOptions(Color.fromRGB(75,224,255), 1.1f);
         List<ItemDisplay> drones = activeDrones.get(player.getUniqueId());
         int variant = selectedVariant(player);
         int count = droneCount(variant);
@@ -1726,14 +1715,15 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
                 ? drones.get(i).getLocation().toVector()
                 : droneLocation(player, variant, i).toVector();
             Vector beam = target.clone().subtract(start);
-            double len = beam.length();
-            for (double t=0; t<=len; t+=step) {
-                Vector point = start.clone().add(beam.clone().multiply(t/Math.max(len,0.0001)));
-                world.spawnParticle(Particle.DUST, point.getX(), point.getY(), point.getZ(), 1, 0,0,0,0, dust);
-                if (t > 60) break;
-            }
+            var hue = switch (variant) {
+                case 1 -> RifleLight.Hue.GREEN;
+                case 3 -> RifleLight.Hue.ROSE;
+                case 4 -> RifleLight.Hue.MINT;
+                default -> RifleLight.Hue.CYAN;
+            };
+            RifleLight.draw(this, start.toLocation(world), beam, beam.length(), hue, .105f,
+                    i == 0 && (blockedByBarrier || entityHit != null || blockHit != null), step);
         }
-        world.spawnParticle(Particle.END_ROD,target.getX(),target.getY(),target.getZ(),8,0.15,0.15,0.15,0.02);
         ShotSound.BIT.play(eye, .94f);
         if (blockedByBarrier) {
             world.spawnParticle(Particle.ELECTRIC_SPARK, target.getX(), target.getY(), target.getZ(),

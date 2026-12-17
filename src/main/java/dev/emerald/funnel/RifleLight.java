@@ -51,6 +51,12 @@ final class RifleLight {
 
     static void draw(JavaPlugin plugin, Location origin, Vector direction, double length,
                      Hue hue, float width, boolean impact) {
+        draw(plugin, origin, direction, length, hue, width, impact, 0);
+    }
+
+    // A salvo shares one target flash. Each emitter only needs a tapered beam.
+    static void draw(JavaPlugin plugin, Location origin, Vector direction, double length,
+                     Hue hue, float width, boolean impact, double spacing) {
         if (length < .04 || direction.lengthSquared() < 1e-8) return;
         Vector axis = direction.clone().normalize();
         float size = Math.min(1.6f, width * 5);
@@ -60,6 +66,19 @@ final class RifleLight {
         animate(plugin, beam, START, FLIGHT, segment(axis, length, diameter));
         animate(plugin, beam, ARRIVAL+1, FADE, segment(axis, length, width*.42f));
         expire(plugin, beam, ARRIVAL+FADE+2);
+
+        if (spacing > 0) {
+            origin.getWorld().spawnParticle(Particle.END_ROD, origin, 2, .03, .03, .03, .01);
+            var trail = new Particle.DustTransition(Color.WHITE, Color.fromRGB(hue.rgb), .58f);
+            plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+                if (!beam.isValid()) return;
+                for (double t = 0; t < length; t += Math.max(spacing, length / 32))
+                    origin.getWorld().spawnParticle(Particle.DUST_COLOR_TRANSITION,
+                            origin.clone().add(axis.clone().multiply(t)), 1, 0, 0, 0, 0, trail);
+            }, ARRIVAL);
+            if (impact) burst(plugin, origin, axis, length, hue, width);
+            return;
+        }
 
         // A camera-facing pulse remains visible looking straight down the beam.
         Location front = origin.clone().add(axis.clone().multiply(initial));
