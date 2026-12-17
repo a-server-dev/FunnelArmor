@@ -38,6 +38,11 @@ for id,count in enumerate([45,20,20,54,22,22,96,96,65,23,23],1):
     offset+=count
     lo=[min(e['from'][a] for e in group) for a in range(2)]
     hi=[max(e['to'][a] for e in group) for a in range(2)]
+    # Mirrored shoulders share identical face data and a symmetric pattern.
+    if id==5: left=group
+    if id==6:
+        for l,r in zip(left,group): r["faces"]=l["faces"]
+        continue
     for e in group:
         f=e['faces']
         u,v=f['north']['uv'][:2]
