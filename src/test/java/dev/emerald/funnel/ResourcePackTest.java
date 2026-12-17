@@ -1042,9 +1042,10 @@ class ResourcePackTest {
                                 var child = pair.getAsJsonObject().getAsJsonObject("model");
                                 assertEquals("minecraft:model", child.get("type").getAsString());
                                 String id = child.get("model").getAsString();
-                                assertTrue(id.startsWith("funnel:item/"), id);
-                                referencedModels.add("assets/funnel/models/item/" +
-                                        id.substring("funnel:item/".length()) + ".json");
+                                assertTrue(id.startsWith("funnel:item/") ||
+                                        id.matches("funnel:flight/aerial_v2_bit_(0[1-9]|1[01])"), id);
+                                referencedModels.add("assets/funnel/models/" +
+                                        id.substring("funnel:".length()) + ".json");
                             }
                             var fallback = definition.getAsJsonObject("fallback");
                             assertEquals("minecraft:model", fallback.get("type").getAsString());
