@@ -83,4 +83,20 @@ class FinBarrierGeometryTest {
      assertTrue(Double.isFinite(FinBarrierGeometry.entryT(-5,1.5,0,0,1.5,0)));
      assertTrue(Double.isFinite(FinBarrierGeometry.entryT(0,1.5,4,0,1.5,0)));
      assertEquals(Double.POSITIVE_INFINITY,FinBarrierGeometry.entryT(0,1.5,0,0,1.5,4));}
+
+  @Test void deployedTipsLandOnBarrierEdges() {
+    int[][] targets={{2,3},{0,2},{1,3},{0,1}};
+    for(float yaw:new float[]{0,90,232}) for(int v=0;v<4;v++){
+      var frame=FinBarrierGeometry.edgeFrame(v,yaw);
+      for(int i=0;i<2;i++){
+        var arm=FinBarrierGeometry.edgeArm(i==0,1,6,1.45,frame);
+        var tip=new org.joml.Vector3f(i==0?1.17f:1.6f,i==0?9.8f:6.375f,8.1f)
+            .sub(8,8,8).mul(1.45f/16).rotateZ((float)Math.toRadians(arm.angleDegrees()));
+        frame.rotation().transform(tip).add(FinBarrierGeometry.emitterOffset(frame.rotation(),1.45f,arm));
+        var edge=FinBarrierGeometry.VERTICES.get(targets[v][i]).vector()
+            .sub(FinBarrierGeometry.VERTICES.get(v).vector()).rotateY(-Math.toRadians(yaw)).normalize();
+        assertEquals(1,tip.normalize().dot(new org.joml.Vector3f(edge)),1e-6);
+      }
+    }
+  }
 }

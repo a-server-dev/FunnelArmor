@@ -47,6 +47,35 @@ public final class FinBarrierGeometry {
                 .getNormalizedRotation(new Quaternionf());
     }
 
+    // Two rails per corner, covering every edge of the tetrahedron.
+    private static final int[][] EDGES = {{2,3},{0,2},{1,3},{0,1}};
+    public record EdgeFrame(Quaternionf rotation, double halfAngle) {}
+
+    public static EdgeFrame edgeFrame(int vertex, float yaw) {
+        var origin = VERTICES.get(vertex).vector();
+        var a = VERTICES.get(EDGES[vertex][0]).vector().sub(origin).normalize();
+        var b = VERTICES.get(EDGES[vertex][1]).vector().sub(origin).normalize();
+        // -X bisects the edges; +Y points toward the upper rail.
+        var x = new Vector3f(a).add(new Vector3f(b)).normalize().negate();
+        var y = new Vector3f(a).sub(new Vector3f(b)).normalize();
+        var z = x.cross(y, new Vector3f()).normalize();
+        var rotation = new Matrix3f().setColumn(0,x).setColumn(1,y).setColumn(2,z)
+                .getNormalizedRotation(new Quaternionf()).rotateLocalY((float)-Math.toRadians(yaw));
+        return new EdgeFrame(rotation, a.angle(b) / 2);
+    }
+
+    public static ArmPose edgeArm(boolean upper, double progress, double trim, double scale, EdgeFrame frame) {
+        // Solve perpendicular tip distance to the edge for the actual asymmetric hinges.
+        double half = frame.halfAngle();
+        double reach = upper ? 12.66 : 12.23;
+        double lateral = upper ? .15 : .025;
+        double gap = upper ? 1.71 : 1.54;
+        double correction = Math.asin((gap*Math.cos(half) - .45*Math.sin(half)) / Math.hypot(reach,lateral));
+        double spread = Math.toDegrees(half - correction - Math.atan2(lateral,reach));
+        return pivot(upper, (upper ? -1 : 1) * (spread + trim - FinTipAngleSetting.DEFAULT)
+                * ease(progress), scale);
+    }
+
     // Center of a solid cuboid in the hinge model, in Blockbench coordinates.
     static final Point CONTACT_IN_MODEL = new Point(14.28, 7.94, 8.1);
 
@@ -77,6 +106,10 @@ public final class FinBarrierGeometry {
                 || !Double.isFinite(displayScale) || displayScale <= 0)
             throw new IllegalArgumentException("Invalid barrier arm pose");
         double degrees = (upper ? 1.0 : -1.0) * maxDegrees * ease(progress);
+        return pivot(upper, degrees, displayScale);
+    }
+
+    private static ArmPose pivot(boolean upper, double degrees, double displayScale) {
         double radians = Math.toRadians(degrees);
         double pivotX = (13.83 - 8.0) / 16.0;
         double pivotY = ((upper ? 9.65 : 6.40) - 8.0) / 16.0;

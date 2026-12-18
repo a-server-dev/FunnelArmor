@@ -729,16 +729,18 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
         }
         float scale = (float) Math.max(0.1, Math.min(3.0,
                 getConfig().getDouble("drones.model-scale", 1.45)));
-        // Signed: positive opens in the corrected direction; negative reverses.
+        boolean followEdges = getConfig().getBoolean("fin-barrier.follow-edges", true);
         double opening = FinTipAngleSetting.effective(
                 getConfig().get("fin-barrier.fin-tip-open-degrees"));
         float yaw = finBarrierFrame(player).getYaw();
         for (int vertex = 0; vertex < FinBarrierGeometry.VERTICES.size(); vertex++) {
             Location location = finBarrierLocation(player, vertex, progress);
-            Quaternionf emitter = FinBarrierGeometry.emitterRotation(vertex, yaw);
+            var frame = followEdges ? FinBarrierGeometry.edgeFrame(vertex, yaw) : null;
+            Quaternionf emitter = followEdges ? frame.rotation() : FinBarrierGeometry.emitterRotation(vertex, yaw);
             for (int part = 0; part < 3; part++) {
                 ItemDisplay display = displays.get(vertex * 3 + part);
                 var arm = part == 2 ? new FinBarrierGeometry.ArmPose(0, 0, 0)
+                        : followEdges ? FinBarrierGeometry.edgeArm(part == 0, progress, opening, scale, frame)
                         : FinBarrierGeometry.armPose(part == 0, progress, opening, scale);
                 display.teleport(location);
                 display.setTransformation(new Transformation(

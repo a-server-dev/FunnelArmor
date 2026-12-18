@@ -111,7 +111,9 @@ fin-barrier:
   deploy-ticks: 10
   # 収納の時間（tick）
   retract-ticks: 10
-  # フィン先端開きの角度（度）
+  # バリアの辺に沿って開く。false で従来の固定角度に戻す
+  follow-edges: true
+  # 辺に沿う場合は 6.0 が補正なし。大きくするとさらに開く（度）
   fin-tip-open-degrees: 6.0
   # 三角錐バリアの発光面と稜線を表示
   glass-enabled: true
