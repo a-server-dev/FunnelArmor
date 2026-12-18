@@ -18,6 +18,13 @@ import static org.junit.jupiter.api.Assertions.*;
  * Pure resource-pack validation: runs without starting Paper or mocking a server.
  */
 class ResourcePackTest {
+    @Test void magnumAndSatelliteDefaults() throws Exception {
+        var cfg = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(new java.io.File("src/main/resources/config.yml"));
+        assertEquals(1.25, cfg.getDouble("heavy-weapons.satellite.beam-width"));
+        assertEquals(40, cfg.getInt("beam-magnum.cooldown-ticks"));
+        assertEquals(10, cfg.getDouble("beam-magnum.damage"));
+        assertEquals(GundamFieldEquipment.Kind.MAGNUM, GundamFieldEquipment.Kind.find("magnum"));
+    }
     @Test void everyShotHasAnOggInThePack() throws Exception {
         var sounds = new HashSet<String>();
         JsonObject events = null;
@@ -429,7 +436,7 @@ class ResourcePackTest {
                         }
                         String textureId = model.getAsJsonObject("textures").get("0").getAsString();
                         boolean rifleFx = entry.getName().matches(
-                                "assets/funnel/models/item/rifle_fx_(rose|mint|green|cyan|gold|blue)_(beam|flare|ring|impact)[.]json");
+                                "assets/funnel/models/item/rifle_fx_(rose|mint|green|cyan|gold|blue|magnum)_(beam|flare|ring|impact)[.]json");
                         if (rifleFx) {
                             rifleEffects++;
                             String name = entry.getName().substring(entry.getName().lastIndexOf('/')+1,
@@ -463,7 +470,7 @@ class ResourcePackTest {
                     zip.closeEntry();
                 }
             }
-            assertEquals(24, rifleEffects, "Four rifle sprites for each of six hues");
+            assertEquals(28, rifleEffects, "Four rifle sprites for each of seven hues");
             assertEquals(76, checked - rifleEffects, "Includes the fin barrier and the Heavyarms missile models");
             assertEquals(2, aerialAliases, "Generic Aerial controller and legacy bit aliases");
             assertEquals(27, aerialExports, "14 legacy models + 11 live bit-first pieces + idle and blocking v2 shields");

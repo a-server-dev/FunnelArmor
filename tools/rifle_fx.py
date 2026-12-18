@@ -44,7 +44,7 @@ for kind in ['beam','flare','ring','impact']:
     x,y = grid(256 if kind == "beam" else 192)
     r,a = np.hypot(x,y),np.arctan2(y,x)
     light,alpha = sprite(kind)
-    for tone, color in dict(rose=[255,26,121],green=[32,255,87],cyan=[24,175,255],mint=[8,255,186],gold=[255,170,16],blue=[9,47,255]).items():
+    for tone, color in dict(rose=[255,26,121],green=[32,255,87],cyan=[24,175,255],mint=[8,255,186],gold=[255,170,16],blue=[9,47,255],magnum=[255,28,12]).items():
         name = 'rifle_fx_'+tone+'_'+kind
         rgb = color+(255-np.array(color))*np.clip(light[...,None],0,1)
         opacity = alpha
@@ -53,6 +53,20 @@ for kind in ['beam','flare','ring','impact']:
             rgb = np.array(color) + [28,87,0]*g(y/.31)[...,None]
             rgb += (255-rgb)*np.clip(light[...,None]**3*.29,0,1)
             opacity = alpha + .68*g(y/.56) + .26*g((np.abs(y)-.49)/.023)
+        if tone == 'magnum':
+            if kind == 'beam':
+                # Red sheath with blue arcs on either side of the discharge.
+                arc = np.zeros_like(y)
+                rng = np.random.default_rng(417)
+                for side in (-1,1):
+                    path = np.interp(x,np.linspace(-1,1,56),rng.uniform(.33,.83,56))
+                    arc += g((y-side*path)/.033)*g(x/.82)
+                rgb = np.where((np.abs(y)>.32)[...,None],[32,86,255],rgb)
+                opacity = 1.42*g(y/.27)+arc
+            elif kind in ('flare','ring'):
+                swirl = g((r-.32)/.19)*np.maximum(0,np.sin(5*a+12*r))**3
+                rgb = [38,63,255]+np.clip((light+swirl)[...,None],0,1)*[217,192,0]
+                opacity = alpha+swirl
         pixels = np.dstack([rgb,255*np.clip(opacity,0,1)])
         Image.fromarray(pixels.astype('uint8')).save(root/'textures/item'/f'{name}.png', optimize=True)
         tex = 'funnel:item/'+name

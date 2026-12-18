@@ -284,7 +284,7 @@ final class GundamFieldEquipment implements Listener {
                 ShotSound.MAGNUM.play(eye, 1f);
                 shoot(player, eye, eye.getDirection(), magnumNumber("range", 64, 1, 256),
                         DamageSettings.read(config, "beam-magnum.damage", 10), Color.fromRGB(255,57,140),
-                        true, magnumNumber("hit-radius", .34, .01, 2), RifleLight.Hue.ROSE,
+                        true, magnumNumber("hit-radius", .34, .01, 2), RifleLight.Hue.MAGNUM,
                         (float)magnumNumber("beam-width", .56, .05, 2));
             }
             case SNIPER -> {
