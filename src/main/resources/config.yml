@@ -602,9 +602,9 @@ hover-mounts:
     speed: 0.225
     summon-distance: 4.0
     seat-height: 2.45
-    hover-height: 6.15
-    model-scale: 4.25
-    model-height-scale: 4.25
+    hover-height: 7.98
+    model-scale: 5.5
+    model-height-scale: 5.5
     deployment-ticks: 1200
     storage-cooldown-seconds: 10
     cannon-cooldown-ticks: 60

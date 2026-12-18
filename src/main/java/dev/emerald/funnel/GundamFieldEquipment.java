@@ -403,7 +403,7 @@ final class GundamFieldEquipment implements Listener {
     private void fireMountedPrimary(Player player, Kind kind, long now) {
         if (kind == Kind.NEO_ZEONG) {
             if (!cooldown(player, kind, now, mountTicks("neozeong.cannon-cooldown-ticks",60,1,120000))) return;
-            Location muzzle = mounts.weaponPort(player,8,7,7);
+            Location muzzle = mounts.weaponPort(player,8,3.6,7.4);
             ShotSound.CANNON.play(muzzle,.68f);
             fireMountedShot(player,muzzle,mountNumber("neozeong.cannon-range",60,1,256),
                     mountDamage("neozeong.cannon-damage",9),Color.fromRGB(255,92,145),true,
@@ -431,8 +431,8 @@ final class GundamFieldEquipment implements Listener {
             secondary.put(kind,now+delay);
             showCooldown(player,kind,delay);
             ShotSound.RIFLE.play(player.getLocation(),.85f);
-            for (double x : new double[]{-9,25})
-                fireMountedShot(player,mounts.weaponPort(player,x,1,14),
+            for (double x : new double[]{-1.7,17.7})
+                fireMountedShot(player,mounts.weaponPort(player,x,5.45,12.9),
                         mountNumber("neozeong.arm-range",42,1,256),mountDamage("neozeong.arm-damage",3),
                         Color.fromRGB(255,105,160),true,mountNumber("neozeong.arm-hit-radius",.2,.01,8),
                         RifleLight.Hue.ROSE,.25f);

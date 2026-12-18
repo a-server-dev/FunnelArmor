@@ -837,86 +837,143 @@ magnum()
 def neozeong():
     global name, file, model, parts, groups
     assets = root / "resourcepack/assets/funnel"
-    palette = {"0": "funnel:item/heavy_weapon_palette", "particle": "#0"}
+    palette = {"0": "funnel:item/neozeong_palette", "particle": "#0"}
     name = "neozeong_hull"
     file = assets / f"models/item/{name}.json"
     model = dict(ambientocclusion=False, textures=palette, display={"fixed":{"rotation":[0,180,0]}})
     parts, groups = [], {}
 
-    # Front is +Z. The open well at (8, -1, 8) surrounds the actual rider.
-    def disk(x,y,z,r,d,c,lit=False):
-        for a in (0,45):
-            box(x,y,z,r*2,r*2,d,c,"Ports","z",a,lit)
-    def port(x,y,z,r):
-        for offset,ratio,c in [(0,1,2),(.18,.84,0),(.32,.55,9),(.42,.40,13)]:
-            disk(x,y,z+offset,r*ratio,.25,c,c==13)
-    # Sixteen tangent sections, two concentric ribs and luminous inner edge.
-    for i in range(16):
-        a=i*pi/8
-        angle=((i+2)%4-2)*22.5
-        for r,c,w in [(18.7,9,.45),(18.2,10,.65),(17.64,11,.26)]:
-            box(8+r*cos(a),12+r*sin(a),-9.8,*(
-                (w,r*.4) if ((i+2)//4)%2==0 else (r*.4,w)),.48,c,"Halo","z",angle,True)
-        if i%2==0:
-            disk(8+18.2*cos(a),12+18.2*sin(a),-9.4,.69,.68,10,True)
-    box(8,7,-2,16,19,11,1)
-    box(8,10,1,13,11,7,12)
-    box(8,6,4,7,7,3,0)
-    port(8,7,6.4,2.45)
-    box(8,14,4,8,3,2,1)
-    box(8,14,5.1,5,.55,.4,14,lit=True)
-    box(8,16,1,5,2,6,12)
-    box(8,-2,2,7,9,7,0)
-    box(8,-4,7,7,1,6,2)
-    box(8,-3,9.5,6,1.6,1,12)
+    from PIL import Image
+    # Burgundy shadows, oxblood lacquer, titanium and ceramic trim.
+    paint = Image.new("RGB", (64,64))
+    for i,hexcode in enumerate(("151421","343242","555665","898896",
+            "b6b6bd","fff6ee","551729","7c2030","982536","ad303d",
+            "c5434b","e9786f","eea890","e9486a","f4dbbc","8deee4")):
+        x,y=i%4*16,i//4*16
+        paint.paste("#"+hexcode,(x,y,x+16,y+16))
+    paint.save(assets/"textures/item/neozeong_palette.png")
+
+    def roundel(x,y,z,r,d,c,axis="z"):
+        # Overlapping square sections form an octagon with flat, flush rims.
+        for angle in (0,45):
+            dims = (1.414*r,1.414*r,d) if axis=="z" else (1.414*r,d,1.414*r)
+            box(x,y,z,*dims,c,"Castings",axis,angle)
+
+    def nozzle(x,y,z,r):
+        for i,(k,c) in enumerate(((1,3),(.83,1),(.66,0),(.36,2),(.21,0))):
+            roundel(x,y,z+i*.085,r*k,.22,c)
+
+    # Continuous keel, inset waist and sealed central apron.
+    box(8,10,1,5.6,11,6,1)
+    box(8,10.6,4,3.7,5,2,7)
+    box(8,9,4.9,2.7,2,.6,2)
+    box(8,8.1,2,8,1.4,7.6,2)
+    box(8,7,5.5,3.8,2.5,1,3)
+    box(8,5.2,5,3.6,4,2.8,8)
+    box(8,3.7,6.4,2.85,3.3,1,10)
+    box(8,3.6,7,1.1,2.35,.22,4)
+    box(8,3.6,7.15,.65,1.88,.16,0)
+    box(8,3.6,7.25,.33,1.45,.08,13,lit=True)
+    box(8,6.9,6.25,1.4,1.8,.4,4)
+    # Rear thruster pack under the waist.
+    for x in (6.1,9.9):
+        for y,r,c in ((1.8,1.6,1),(.3,1.76,2),(-.12,1.82,0)):
+            tube(x,y,-1,r,1.8 if y>0 else .42,c,"Verniers","y")
+    # Small command unit nested between the high clavicles.
+    box(8,14,4.7,2.1,2.5,1.8,6)
+    box(8,15.1,4,1.56,1.4,1.9,9)
+    box(8,15,5,.99,.38,.22,0)
+    box(8,15,5.15,.31,.22,.11,15,lit=True)
+    box(8,16.18,4.6,.25,1.92,.35,10)
     for s in sides:
-        def plate(x,y,z,w,h,d,c=12,tilt=0):
-            box(8+s*x,y,z,w,h,d,c,"Shell","z",tilt*s)
-        # Raised shoulders with recessed intakes and gold collar.
-        plate(10,13,0,7,16,10,12,22.5)
-        plate(12.6,21,-1,4.8,5.3,8,12,22.5)
-        plate(13.8,24,-1,1.1,5,4,12,22.5)
-        plate(9,14,5,5.3,9,2,1,22.5)
-        for j in range(5):
-            plate(7.8+j*.54,11+j*1.3,6.1,3.9,.56,.5,10,22.5)
-        plate(4,13,5,1,8,.9,10,-22.5)
-        plate(2,12,5.7,.48,5,.45,10,-45)
-        plate(5,6,4.3,3.6,9,3,12,22.5)
-        plate(4,0,6,2.5,7,4,12)
-        plate(3,-1,7.9,.5,5,1,10)
-        # Long paired white tanks with segmented collars and exhaust bells.
-        x=8+s*9
-        for y,r,h,c in [(4,4,8,12),(-.8,3.6,2,1),(-6.4,3.25,9.4,5),
-                         (-11.4,3.1,.65,3),(-12.4,2.8,1.4,5),(-13.6,2.28,1.1,2),
-                         (-14.5,2.65,.8,0),(-15,1.86,.3,13)]:
-            tube(x,y,-1,r,h,c,"Tanks","y")
-        for y in (-3,-9):
-            tube(x,y,-1,3.32,.25,4,"Bands","y")
-        plate(9,2,3,6.3,6,2.6,12)
-        port(x,2,4.35,1.3)
-        # Main arm and four folded auxiliary arms behind the shoulders.
-        for y,sign in ((14,1),(7,-1)):
-            plate(14,y,-6,9,3.8,4,1,sign*22.5)
-            plate(18,y+sign*2,-6,7,4.6,5,12,sign*22.5)
+        def p(x,y,z,w,h,d,c,a=0):
+            box(8+s*x,y,z,w,h,d,c,"Carapace","z",s*a)
+        p(.56,15.47,5.26,.79,.42,.4,10,22.5)
+        p(.68,14.62,5.18,.42,.85,.34,8,-22.5)
+        p(.87,15.8,4.8,.22,1.84,.25,9,-45)
+        p(1.72,12.7,5,2.4,2.55,1.55,9,22.5)
+        p(1.66,11.4,5.35,2,.33,.65,6,22.5)
+        p(1.59,10.3,4.85,1.26,1.4,.62,8,-22.5)
+        p(1.9,9.8,5.26,.64,.13,.12,5)
+        # Raked shoulder shells taper outward to blade antennae.
+        for i in range(21):
+            t=i/20
+            x=1.6+8.6*t
+            y=13.55+3.1*t
+            h=2.4+2.2*sin(pi*t)**.65
+            d=4+3.1*sin(pi*t)**.65
+            p(x,y,1.9,.46,h,d,8 if i!=12 else 7)
+            p(x,y+.25,2.25,.45,h*.65,d+.14,9)
+            p(x,y+h*.46,2,.45,.29,d*.72,10)
+        for x,y in ((6,15.7),(8.8,17.5)):
+            roundel(8+s*x,y,5.1,.8,1.9,6)
+            roundel(8+s*x,y,6.1,.62,.32,3)
+            roundel(8+s*x,y,6.32,.39,.17,4)
+        for i in range(34):
+            t=i/34
+            x=10.2+3.15*t
+            w=2.68*(1-t)**.83
+            y=17.1+i*.425
+            p(x,y,1,w,.45,1.95*w,8)
+            p(x+.16*w,y,1+.43*w,.48*w,.445,1.22*w,10)
+            if 3<i<25:
+                p(x-.17*w,y,1+w,.29*w,.446,.28,2 if i<17 else 6)
+        p(10.4,13,1,2.3,8,4,8,22.5)
+        p(11,12.5,2,1.5,6.5,3,9,22.5)
+        nozzle(8+s*9.7,14.3,5,1.2)
+        # Folded rear manipulators stay behind the shoulder outline.
+        for j in range(2):
+            x=7.2+j*2.4
+            p(x,12,-3,2.3,7,3,6,22.5)
+            p(x+1,8,-3,2.15,4,2.8,8)
             for k in range(3):
-                plate(21.7,y+sign*(2.5+k),-6,3.8,.74,1.8,2,sign*22.5)
-        x=8+s*17
-        plate(14,9,0,7,6,6,1)
-        plate(16,7,1,5.8,9,6,12,22.5)
-        plate(17,3,1,4.4,5,5,2)
-        for z,r,d,c in [(3,3,5,1),(6,3.5,5,12),(9,3,.9,9),(10,2.7,1.5,0)]:
-            tube(x,1,z,r,d,c)
-        for j in range(5):
-            a=j*2*pi/5
-            u,v=x+2*cos(a),1+2*sin(a)
-            box(u,v,12,1.5,1.5,3.6,12)
-            box(u,v,13.9,1,1,.3,0)
-            box(u,v,14.1,.55,.55,.15,13,lit=True)
-        port(x,1,11,1)
-        for y in (5,11):
-            disk(8+s*5,y,-8,2.4,2,2)
-            disk(8+s*5,y,-9.1,1.9,.45,0)
-            disk(8+s*5,y,-9.4,1.3,.25,13,True)
+                p(x+.36+k*.63,5.6,-3,.51,1.65,.9,2)
+        # Articulated upper arm and five closely grouped metal finger barrels.
+        p(7.7,11,2,3.25,5.8,3.4,1,22.5)
+        for j in range(4):
+            p(7.55+j*.32,11.9-j*.77,3.9,2.6,.64,.7,2,22.5)
+        p(8.9,8.5,3.6,2.75,2.9,3.9,6)
+        p(8.9,8.5,5.55,1.7,1.9,.45,3)
+        box(8+s*9.7,6.8,6.45,4.1,3.5,5.6,8,"Gauntlet","x",22.5)
+        box(8+s*9.7,7.6,6.9,3.35,2.2,5.4,9,"Gauntlet","x",22.5)
+        p(9.7,5.65,9.35,3.9,2.8,1,2)
+        p(9.7,7,9.9,3.45,.19,.18,5)
+        for dx,dy in ((-.95,.53),(0,.53),(.95,.53),(-.52,-.5),(.52,-.5)):
+            x=8+s*(9.7+dx)
+            y=5.45+dy
+            roundel(x,y,11,.53,2.8,2)
+            roundel(x,y,11.7,.54,.23,4)
+            nozzle(x,y,12.42,.51)
+        # Flared skirt with staggered armor panels.
+        for i in range(14):
+            t=i/13
+            w=4.75+3.2*t
+            y=7.42-i*.39
+            p(w/2,y,1,w,.41,7.5+2*t,7)
+            p((w+1.7)/2,y,5,w-1.7,.41,1.2+1.45*t,9)
+            p(w-.55,y,3.4,1.16,.41,4,8)
+            p(2.33+t,y,5.71+.72*t,.13,.4,.09,6)
+        p(5.2,2.93,6.36,2.17,.48,.16,5)
+        p(5.2,2.93,6.48,1.86,.26,.11,6)
+        p(2.8,2.6,6.4,.84,.75,.15,3)
+        # Splayed long tanks, one white identification band per side.
+        for i in range(58):
+            t=i/57
+            x=4.34+3.72*t
+            y=2.05-i*.284
+            r=2.65-.28*t-.35*max(0,(t-.92)/.08)
+            c=5 if 41<=i<=45 else 7 if i in (10,32,54) else 8
+            for j in range(4):
+                angle=j*pi/8
+                p(x,y,0,2*r*cos(angle),.296,2*r*sin(angle+pi/16),c)
+            p(x+.84,y,r*.928,.47,.292,.18,5 if c==5 else 9)
+        for y,r,c in ((-14.29,2.15,6),(-14.55,2.03,2),(-14.78,1.83,1)):
+            tube(8+8.1*s,y,0,r,.28,c,"Caps","y")
+        p(7.6,-12.3,2.38,.47,3.55,.25,6)
+        p(7.6,-12.7,2.55,.22,2.24,.12,3)
+        for y in (6,12):
+            for z,r,c in ((-4,2,2),(-4.4,1.7,0),(-4.7,1.2,6)):
+                roundel(8+3*s,y,z,r,.5,c)
     save()
     # Pocket-size controller uses the same mesh, independent of the display scale.
     controller = "neozeong_controller"

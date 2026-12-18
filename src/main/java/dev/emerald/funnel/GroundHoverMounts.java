@@ -35,7 +35,7 @@ final class GroundHoverMounts {
     enum Kind {
         WAVERIDER("waverider_hull", .30, 1.95f, 1.90f, 3.35, false, 0, .34),
         DENDROBIUM("dendrobium_hull", .30, 2.70f, 2.35f, 4.8, false, .62, .87),
-        NEO_ZEONG("neozeong_hull", .225, 4.25f, 4.25f, 4, false, 2.45, 6.15),
+        NEO_ZEONG("neozeong_hull", .225, 5.5f, 5.5f, 4, false, 2.45, 7.98),
         BASE_JABBER("basejabber_hull", .30, 2.12f, 1.78f, 3.9, true, 0, .24);
 
         final String model;
@@ -249,7 +249,7 @@ final class GroundHoverMounts {
                 || !player.hasLineOfSight(ride.seat) || !clearance(ride.seat.getLocation())) return;
         if (boardingLocked(player, kind)) return;
         ride.ridden = ride.seat.addPassenger(player);
-        if (ride.ridden && ride.kind == Kind.WAVERIDER) {
+        if (ride.ridden && (ride.kind == Kind.WAVERIDER || ride.kind == Kind.NEO_ZEONG)) {
             ride.pilot = player;
             conceal(player);
         }

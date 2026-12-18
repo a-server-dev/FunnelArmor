@@ -459,6 +459,7 @@ class ResourcePackTest {
                                 textureId.equals("funnel:item/funnel_drone_3") ||
                                 textureId.equals("funnel:item/fin_barrier_face") ||
                                 textureId.equals("funnel:item/heavy_weapon_palette") ||
+                                textureId.equals("funnel:item/neozeong_palette") ||
                                 textureId.equals("funnel:item/hover_vehicle_palette"),
                                 "Unexpected texture " + textureId);
                         if (entry.getName().endsWith("/funnel_drone_4.json")) {
