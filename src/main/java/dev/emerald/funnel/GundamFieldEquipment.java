@@ -57,6 +57,9 @@ final class GundamFieldEquipment implements Listener {
         WAVERIDER("waverider", "§bZガンダム ウェイブライダー", "§eF: 呼び出し / 格納",
                 "§b右クリック: 搭乗 / 搭乗中はビーム・ライフル", "§d搭乗中の左クリック: バルカン砲", "§c搭乗中のしゃがみ右クリック: 突撃・自爆",
                 "§7自爆後はHP1 / 吐き気10秒 / 再搭乗不可60秒", "§7展開60秒 / 収納後10秒で再展開", "§7W/Sで前後進・A/Dで旋回 / Fで降車・格納"),
+        NEO_ZEONG("neozeong", "§cネオ・ジオング", "§eF: 呼び出し / 格納",
+                "§b降下後に右クリック: 搭乗 / W・Sで前後進 / A・Dで旋回",
+                "§d右クリック: 腹部メガ粒子砲 / 左クリック: 両腕ビーム / しゃがみで降車"),
         DENDROBIUM("dendrobium", "§fガンダム試作3号機 デンドロビウム", "§eF: オーキス呼び出し / 格納",
                 "§b降下完了後に右クリック: 搭乗", "§d搭乗中の右クリック: メガ・ビーム砲 / 左クリック: ミサイル斉射",
                 "§7W/Sで前後進・A/Dで旋回 / しゃがみで降車", "§7展開60秒 / 収納後10秒で再展開"),
@@ -84,6 +87,7 @@ final class GundamFieldEquipment implements Listener {
         GroundHoverMounts.Kind mount() {
             return switch (this) {
                 case WAVERIDER -> GroundHoverMounts.Kind.WAVERIDER;
+                case NEO_ZEONG -> GroundHoverMounts.Kind.NEO_ZEONG;
                 case DENDROBIUM -> GroundHoverMounts.Kind.DENDROBIUM;
                 case BASE_JABBER -> GroundHoverMounts.Kind.BASE_JABBER;
                 default -> null;
@@ -271,7 +275,7 @@ final class GundamFieldEquipment implements Listener {
                 else if (player.getCurrentInput().isSneak() || player.isSneaking()) mounts.startRam(player);
                 else fireMountedPrimary(player, kind, now);
             }
-            case DENDROBIUM -> {
+            case DENDROBIUM, NEO_ZEONG -> {
                 if (!mounts.driving(player, kind.mount())) mounts.board(player, kind.mount());
                 else fireMountedPrimary(player, kind, now);
             }
@@ -376,7 +380,7 @@ final class GundamFieldEquipment implements Listener {
         Player player = event.getPlayer();
         Kind kind = held(player);
         if (event.getAnimationType() != PlayerAnimationType.ARM_SWING || !usable(player)
-                || (kind != Kind.WAVERIDER && kind != Kind.DENDROBIUM) || !mounts.driving(player, kind.mount())
+                || (kind != Kind.WAVERIDER && kind != Kind.DENDROBIUM && kind != Kind.NEO_ZEONG) || !mounts.driving(player, kind.mount())
                 || mounts.ramming(player)) return;
         fireMountedSecondary(player, kind, Bukkit.getCurrentTick());
     }
@@ -397,6 +401,15 @@ final class GundamFieldEquipment implements Listener {
         return DamageSettings.read(plugin.getConfig(),"hover-mounts."+key,fallback);
     }
     private void fireMountedPrimary(Player player, Kind kind, long now) {
+        if (kind == Kind.NEO_ZEONG) {
+            if (!cooldown(player, kind, now, mountTicks("neozeong.cannon-cooldown-ticks",60,1,120000))) return;
+            Location muzzle = mounts.weaponPort(player,8,7,7);
+            ShotSound.CANNON.play(muzzle,.68f);
+            fireMountedShot(player,muzzle,mountNumber("neozeong.cannon-range",60,1,256),
+                    mountDamage("neozeong.cannon-damage",9),Color.fromRGB(255,92,145),true,
+                    mountNumber("neozeong.cannon-hit-radius",.38,.01,8),RifleLight.Hue.ROSE,.76f);
+            return;
+        }
         if (mounts.ramming(player) || !cooldown(player, kind, now, kind == Kind.DENDROBIUM ? mountTicks("dendrobium.cannon-cooldown-ticks",58,1,120000) : mountTicks("waverider.rifle-cooldown-ticks",19,1,120000))) return;
         if (kind == Kind.DENDROBIUM) {
             ShotSound.CANNON.play(mounts.cannonMuzzle(player), .81f);
@@ -413,6 +426,18 @@ final class GundamFieldEquipment implements Listener {
         if (mounts.ramming(player)) return;
         var secondary=secondaryCooldowns.computeIfAbsent(player.getUniqueId(),id->new EnumMap<>(Kind.class));
         if (secondary.getOrDefault(kind,0L)>now)return;
+        if (kind == Kind.NEO_ZEONG) {
+            int delay = mountTicks("neozeong.arm-cooldown-ticks",18,1,120000);
+            secondary.put(kind,now+delay);
+            showCooldown(player,kind,delay);
+            ShotSound.RIFLE.play(player.getLocation(),.85f);
+            for (double x : new double[]{-9,25})
+                fireMountedShot(player,mounts.weaponPort(player,x,1,14),
+                        mountNumber("neozeong.arm-range",42,1,256),mountDamage("neozeong.arm-damage",3),
+                        Color.fromRGB(255,105,160),true,mountNumber("neozeong.arm-hit-radius",.2,.01,8),
+                        RifleLight.Hue.ROSE,.25f);
+            return;
+        }
         boolean salvo = kind == Kind.DENDROBIUM;
         int ticks = salvo ? mountTicks("dendrobium.missile-cooldown-ticks",65,1,120000) : mountTicks("waverider.vulcan-cooldown-ticks",10,1,120000);
         secondary.put(kind,now+ticks);
@@ -435,7 +460,7 @@ final class GundamFieldEquipment implements Listener {
         Kind controller = held(player);
         if (mounts.boardRear(player, event.getRightClicked())) {
             event.setCancelled(true);
-        } else if ((controller == Kind.WAVERIDER || controller == Kind.DENDROBIUM)
+        } else if ((controller == Kind.WAVERIDER || controller == Kind.DENDROBIUM || controller == Kind.NEO_ZEONG)
                 && mounts.driving(player, controller.mount())) {
             event.setCancelled(true);
             if (controller == Kind.WAVERIDER && (player.getCurrentInput().isSneak() || player.isSneaking()))

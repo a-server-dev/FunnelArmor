@@ -787,6 +787,8 @@ def magnum():
     file = assets / "models/item/magnum_controller.json"
     pose = json.loads((file.parent / "freedom_lupus_rifle.json").read_text())["display"]
     pose["gui"] = dict(rotation=[20, -60, -15], translation=[3,-1,0], scale=[.44]*3)
+    for hand in ("lefthand", "righthand"):
+        pose["firstperson_" + hand] = dict(rotation=[3, 190, 0], translation=[-1.25,-2.6,-2.2], scale=[.79]*3)
     model = dict(ambientocclusion=False, textures={"0":"funnel:item/heavy_weapon_palette","particle":"#0"}, display=pose)
     parts, groups = [], {}
     box(8,8,8,1.45,4,1.75,1,"Grip","x",-22.5)
@@ -830,3 +832,103 @@ def magnum():
 
 
 magnum()
+
+
+def neozeong():
+    global name, file, model, parts, groups
+    assets = root / "resourcepack/assets/funnel"
+    palette = {"0": "funnel:item/heavy_weapon_palette", "particle": "#0"}
+    name = "neozeong_hull"
+    file = assets / f"models/item/{name}.json"
+    model = dict(ambientocclusion=False, textures=palette, display={"fixed":{"rotation":[0,180,0]}})
+    parts, groups = [], {}
+
+    # Front is +Z. The open well at (8, -1, 8) surrounds the actual rider.
+    def disk(x,y,z,r,d,c,lit=False):
+        for a in (0,45):
+            box(x,y,z,r*2,r*2,d,c,"Ports","z",a,lit)
+    def port(x,y,z,r):
+        for offset,ratio,c in [(0,1,2),(.18,.84,0),(.32,.55,9),(.42,.40,13)]:
+            disk(x,y,z+offset,r*ratio,.25,c,c==13)
+    # Sixteen tangent sections, two concentric ribs and luminous inner edge.
+    for i in range(16):
+        a=i*pi/8
+        angle=((i+2)%4-2)*22.5
+        for r,c,w in [(18.7,9,.45),(18.2,10,.65),(17.64,11,.26)]:
+            box(8+r*cos(a),12+r*sin(a),-9.8,*(
+                (w,r*.4) if ((i+2)//4)%2==0 else (r*.4,w)),.48,c,"Halo","z",angle,True)
+        if i%2==0:
+            disk(8+18.2*cos(a),12+18.2*sin(a),-9.4,.69,.68,10,True)
+    box(8,7,-2,16,19,11,1)
+    box(8,10,1,13,11,7,12)
+    box(8,6,4,7,7,3,0)
+    port(8,7,6.4,2.45)
+    box(8,14,4,8,3,2,1)
+    box(8,14,5.1,5,.55,.4,14,lit=True)
+    box(8,16,1,5,2,6,12)
+    box(8,-2,2,7,9,7,0)
+    box(8,-4,7,7,1,6,2)
+    box(8,-3,9.5,6,1.6,1,12)
+    for s in sides:
+        def plate(x,y,z,w,h,d,c=12,tilt=0):
+            box(8+s*x,y,z,w,h,d,c,"Shell","z",tilt*s)
+        # Raised shoulders with recessed intakes and gold collar.
+        plate(10,13,0,7,16,10,12,22.5)
+        plate(12.6,21,-1,4.8,5.3,8,12,22.5)
+        plate(13.8,24,-1,1.1,5,4,12,22.5)
+        plate(9,14,5,5.3,9,2,1,22.5)
+        for j in range(5):
+            plate(7.8+j*.54,11+j*1.3,6.1,3.9,.56,.5,10,22.5)
+        plate(4,13,5,1,8,.9,10,-22.5)
+        plate(2,12,5.7,.48,5,.45,10,-45)
+        plate(5,6,4.3,3.6,9,3,12,22.5)
+        plate(4,0,6,2.5,7,4,12)
+        plate(3,-1,7.9,.5,5,1,10)
+        # Long paired white tanks with segmented collars and exhaust bells.
+        x=8+s*9
+        for y,r,h,c in [(4,4,8,12),(-.8,3.6,2,1),(-6.4,3.25,9.4,5),
+                         (-11.4,3.1,.65,3),(-12.4,2.8,1.4,5),(-13.6,2.28,1.1,2),
+                         (-14.5,2.65,.8,0),(-15,1.86,.3,13)]:
+            tube(x,y,-1,r,h,c,"Tanks","y")
+        for y in (-3,-9):
+            tube(x,y,-1,3.32,.25,4,"Bands","y")
+        plate(9,2,3,6.3,6,2.6,12)
+        port(x,2,4.35,1.3)
+        # Main arm and four folded auxiliary arms behind the shoulders.
+        for y,sign in ((14,1),(7,-1)):
+            plate(14,y,-6,9,3.8,4,1,sign*22.5)
+            plate(18,y+sign*2,-6,7,4.6,5,12,sign*22.5)
+            for k in range(3):
+                plate(21.7,y+sign*(2.5+k),-6,3.8,.74,1.8,2,sign*22.5)
+        x=8+s*17
+        plate(14,9,0,7,6,6,1)
+        plate(16,7,1,5.8,9,6,12,22.5)
+        plate(17,3,1,4.4,5,5,2)
+        for z,r,d,c in [(3,3,5,1),(6,3.5,5,12),(9,3,.9,9),(10,2.7,1.5,0)]:
+            tube(x,1,z,r,d,c)
+        for j in range(5):
+            a=j*2*pi/5
+            u,v=x+2*cos(a),1+2*sin(a)
+            box(u,v,12,1.5,1.5,3.6,12)
+            box(u,v,13.9,1,1,.3,0)
+            box(u,v,14.1,.55,.55,.15,13,lit=True)
+        port(x,1,11,1)
+        for y in (5,11):
+            disk(8+s*5,y,-8,2.4,2,2)
+            disk(8+s*5,y,-9.1,1.9,.45,0)
+            disk(8+s*5,y,-9.4,1.3,.25,13,True)
+    save()
+    # Pocket-size controller uses the same mesh, independent of the display scale.
+    controller = "neozeong_controller"
+    pose = dict(rotation=[12,165,0],scale=[.29]*3)
+    (file.parent / (controller+".json")).write_text(json.dumps(dict(
+        parent="funnel:item/"+name,textures=palette,display=dict(gui=pose,
+        firstperson_lefthand=dict(rotation=[0,180,0],scale=[.135]*3),
+        firstperson_righthand=dict(rotation=[0,180,0],scale=[.135]*3),
+        thirdperson_lefthand=pose,thirdperson_righthand=pose,ground=pose))))
+    for key in (name,controller):
+        (assets / "items" / (key+".json")).write_text(json.dumps(
+            {"model":{"type":"minecraft:model","model":"funnel:item/"+key}})+"\n")
+
+
+neozeong()

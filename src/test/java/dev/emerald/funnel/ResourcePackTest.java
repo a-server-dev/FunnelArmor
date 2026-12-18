@@ -60,6 +60,7 @@ class ResourcePackTest {
             "heavyarms_missile_hatch",
             "dendrobium_controller",
             "dendrobium_hull",
+            "neozeong_controller", "neozeong_hull",
             "fin_barrier_face",
             "waverider_hull",
             "waverider_controller",
@@ -434,6 +435,12 @@ class ResourcePackTest {
                             }
                             checked++;zip.closeEntry();continue;
                         }
+                        if (entry.getName().endsWith("/neozeong_controller.json")) {
+                            assertEquals("funnel:item/neozeong_hull", model.get("parent").getAsString());
+                            checked++;
+                            zip.closeEntry();
+                            continue;
+                        }
                         String textureId = model.getAsJsonObject("textures").get("0").getAsString();
                         boolean rifleFx = entry.getName().matches(
                                 "assets/funnel/models/item/rifle_fx_(rose|mint|green|cyan|gold|blue|magnum)_(beam|flare|ring|impact)[.]json");
@@ -471,7 +478,7 @@ class ResourcePackTest {
                 }
             }
             assertEquals(28, rifleEffects, "Four rifle sprites for each of seven hues");
-            assertEquals(76, checked - rifleEffects, "Includes the fin barrier and the Heavyarms missile models");
+            assertEquals(78, checked - rifleEffects, "Includes the fin barrier and the Heavyarms missile models");
             assertEquals(2, aerialAliases, "Generic Aerial controller and legacy bit aliases");
             assertEquals(27, aerialExports, "14 legacy models + 11 live bit-first pieces + idle and blocking v2 shields");
         }
@@ -479,7 +486,7 @@ class ResourcePackTest {
 
 
     @Test void hoverHullsLeaveTheDendrobiumPilotExposedAndGiveTheWaveRiderARaisedFuselage() throws Exception {
-        for (String id : java.util.List.of("waverider", "dendrobium", "basejabber")) {
+        for (String id : java.util.List.of("waverider", "dendrobium", "basejabber", "neozeong")) {
             var path = java.nio.file.Path.of("resourcepack/assets/funnel/models/item", id + "_hull.json");
             var model = parse(java.nio.file.Files.readAllBytes(path));
             boolean coversPilot = false;

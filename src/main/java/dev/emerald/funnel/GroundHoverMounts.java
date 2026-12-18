@@ -35,6 +35,7 @@ final class GroundHoverMounts {
     enum Kind {
         WAVERIDER("waverider_hull", .30, 1.95f, 1.90f, 3.35, false, 0, .34),
         DENDROBIUM("dendrobium_hull", .30, 2.70f, 2.35f, 4.8, false, .62, .87),
+        NEO_ZEONG("neozeong_hull", .225, 4.25f, 4.25f, 4, false, 2.45, 6.15),
         BASE_JABBER("basejabber_hull", .30, 2.12f, 1.78f, 3.9, true, 0, .24);
 
         final String model;
@@ -129,7 +130,7 @@ final class GroundHoverMounts {
         Location origin = player.getLocation();
         Location ahead = origin.clone().add(forward(origin.getYaw()).multiply(number(kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".summon-distance",kind.approach,0.1,32)));
         Location ground = surface(ahead, number("common.summon-search-above",1.2,0,256), number("common.summon-search-depth",2.3,0,256));
-        if (ground == null || !clearance(ground)
+        if (ground == null || !clearance(ground) || !pilotSpace(kind, ground)
                 || origin.getWorld().rayTraceBlocks(origin.clone().add(0, number("common.summon-ray-height",0.8,0,256), 0),
                         forward(origin.getYaw()), number(kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".summon-distance",kind.approach,0.1,32), FluidCollisionMode.ALWAYS, true) != null) return;
 
@@ -164,6 +165,7 @@ final class GroundHoverMounts {
             item.setItemMeta(meta);
             hull = ground.getWorld().spawn(ground.clone().add(0, number(kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".hover-height",kind.hoverHeight,0,8) + number("common.descent-height",3.8,0,256), 0), ItemDisplay.class, display -> {
                 display.setItemStack(item);
+                if (kind == Kind.NEO_ZEONG) display.setViewRange(2f);
                 display.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
                 display.setTeleportDuration(2);
                 display.setInterpolationDuration(1);
@@ -406,6 +408,7 @@ final class GroundHoverMounts {
             Vector desired = forward(ride.yaw).multiply(throttle * number(ride.kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".speed",ride.kind.speed,0,4));
             ride.drift.multiply(throttle == 0 ? number("common.coast-inertia",0.84,0,0.99) : number("common.drive-inertia",0.75,0,0.99)).add(desired.multiply(number("common.acceleration",0.25,0,1)));
             if (ride.drift.lengthSquared() < Math.pow(number("common.stop-speed",0.01,0,1),2)) ride.drift.zero();
+            if (!pilotSpace(ride.kind, center.clone().add(ride.drift))) ride.drift.zero();
             center = followGround(ride, center, throttle);
 
             if (ride.rear != null) {
@@ -451,7 +454,7 @@ final class GroundHoverMounts {
     @SuppressWarnings("removal")
     private boolean moveSeat(Ride ride, Location ground) {
         Location destination = ground.clone().add(0, number(ride.kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".seat-height",ride.kind.seatHeight,0,4), 0);
-        if (!destination.isChunkLoaded() || ride.seat.collidesAt(destination)) return false;
+        if (!pilotSpace(ride.kind, ground) || !destination.isChunkLoaded() || ride.seat.collidesAt(destination)) return false;
         Location rear = ride.rear == null ? null : rearPosition(ground, ground.getYaw());
         if (rear != null && (!clearance(rear) || ride.rear.collidesAt(rear))) return false;
         if (!ride.seat.teleport(destination, TeleportFlag.EntityState.RETAIN_PASSENGERS,
@@ -543,6 +546,14 @@ final class GroundHoverMounts {
                     && y >= minY && y <= maxY) highest = Math.max(highest, y);
         }
         return highest;
+    }
+
+    private boolean pilotSpace(Kind kind, Location ground) {
+        if (kind != Kind.NEO_ZEONG) return true;
+        double seat = number("neozeong.seat-height",kind.seatHeight,0,4);
+        return ground.getY()+number("neozeong.hover-height",kind.hoverHeight,0,8)
+                +1.5*number("neozeong.model-height-scale",kind.heightScale,.1,8) < ground.getWorld().getMaxHeight()
+                && clearance(ground.clone().add(0,seat,0));
     }
 
     private boolean clearance(Location base) {

@@ -597,6 +597,24 @@ hover-mounts:
     # バルカン当たり判定半径
     vulcan-hit-radius: 0.22
 
+  # ネオ・ジオング
+  neozeong:
+    speed: 0.225
+    summon-distance: 4.0
+    seat-height: 2.45
+    hover-height: 6.15
+    model-scale: 4.25
+    model-height-scale: 4.25
+    deployment-ticks: 1200
+    storage-cooldown-seconds: 10
+    cannon-cooldown-ticks: 60
+    cannon-range: 60
+    cannon-damage: 9
+    cannon-hit-radius: 0.38
+    arm-cooldown-ticks: 18
+    arm-range: 42
+    arm-damage: 3
+    arm-hit-radius: 0.2
   # デンドロビウム
   dendrobium:
     # 移動速度（ブロック/tick）
