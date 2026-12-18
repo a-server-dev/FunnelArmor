@@ -913,6 +913,7 @@ final class GundamHeavyWeapons implements Listener {
         Location[] start=new Location[2];
         Vector[] direction=new Vector[2];
         double[] length=new double[2];
+        boolean[] impact=new boolean[2];
         for(int i=0;i<2;i++){
             ItemDisplay barrel=v.barrels.get(i);
             if(!barrel.isValid())continue;
@@ -925,6 +926,7 @@ final class GundamHeavyWeapons implements Listener {
                 muzzle.toVector().distance(wall.getHitPosition()));
             RayTraceResult trace=w.rayTraceEntities(muzzle,direction[i],visible,.38,
                 e->targetable(e,p));
+            impact[i]=trace!=null||wall!=null;
             length[i]=trace==null?visible:Math.min(visible,
                 muzzle.toVector().distance(trace.getHitPosition()));
             if(trace!=null&&trace.getHitEntity() instanceof LivingEntity living){
@@ -937,26 +939,11 @@ final class GundamHeavyWeapons implements Listener {
                 BeamDamage.hit(target, perBeam,p);
         }
         ShotSound.SATELLITE.play(p.getLocation(), 1f);
-        new org.bukkit.scheduler.BukkitRunnable(){
-            int t=0;
-            @Override public void run(){
-                if(t++>=15){cancel();return;}
-                for(int i=0;i<2;i++){
-                    if(start[i]==null)continue;
-                    for(double step=0;step<length[i]&&step<90;step+=.50) {
-                        Location at=start[i].clone().add(
-                            direction[i].clone().multiply(step));
-                        w.spawnParticle(Particle.DUST,at,2,.025,.025,.025,0,
-                            new Particle.DustOptions(Color.fromRGB(220,250,255),2.7f));
-                        w.spawnParticle(Particle.DUST,at,4,.16,.16,.16,0,
-                            new Particle.DustOptions(Color.fromRGB(145,237,255),3.2f));
-                        w.spawnParticle(Particle.DUST,at,3,.29,.29,.29,0,
-                            new Particle.DustOptions(Color.fromRGB(248,226,118),2.5f));
-                    }
-                    w.spawnParticle(Particle.END_ROD,start[i],8,.28,.23,.28,.04);
-                }
-            }
-        }.runTaskTimer(plugin,0L,1L);
+        float width=(float)number("satellite.beam-width",1.25,.1,3);
+        for(int i=0;i<2;i++){
+            if(start[i]!=null) RifleLight.draw(plugin,start[i],direction[i],length[i],
+                    RifleLight.Hue.BLUE,width,impact[i]);
+        }
     }
 
     private void clear(UUID playerId) {

@@ -26,7 +26,7 @@ final class RifleLight {
     private static final int FADE = 2;
 
     enum Hue {
-        ROSE(0xff398c), GREEN(0x35ff75), CYAN(0x36cdff), MINT(0x24ffbf), GOLD(0xffba24);
+        ROSE(0xff398c), GREEN(0x35ff75), CYAN(0x36cdff), MINT(0x24ffbf), GOLD(0xffba24), BLUE(0x154aff);
         final int rgb;
         Hue(int rgb) { this.rgb = rgb; }
         String model(String part) {
@@ -61,11 +61,13 @@ final class RifleLight {
         Vector axis = direction.clone().normalize();
         float size = Math.min(1.6f, width * 5);
         double initial = Math.min(length, 1.35);
+        boolean satellite = hue == Hue.BLUE;
+        int hold = satellite ? 10 : 1;
         float diameter = width * 4;
         ItemDisplay beam = spawn(origin, hue.model("beam"), false, segment(axis, initial, diameter));
         animate(plugin, beam, START, FLIGHT, segment(axis, length, diameter));
-        animate(plugin, beam, ARRIVAL+1, FADE, segment(axis, length, width*.42f));
-        expire(plugin, beam, ARRIVAL+FADE+2);
+        animate(plugin, beam, ARRIVAL+hold, FADE, segment(axis, length, width*.42f));
+        expire(plugin, beam, ARRIVAL+hold+FADE+1);
 
         if (spacing > 0) {
             origin.getWorld().spawnParticle(Particle.END_ROD, origin, 2, .03, .03, .03, .01);
@@ -97,7 +99,7 @@ final class RifleLight {
         animate(plugin, flash, START, FLIGHT, flare(.01f));
         expire(plugin, flash, ARRIVAL);
 
-        var dust = new Particle.DustTransition(Color.WHITE, Color.fromRGB(hue.rgb), .85f);
+        var dust = new Particle.DustTransition(satellite ? Color.fromRGB(80,160,255) : Color.WHITE, Color.fromRGB(hue.rgb), .85f);
         for (int phase = 0; phase <= FLIGHT; phase++) {
             double from = phase == 0 ? 0 : initial + (length-initial)*(phase-1)/FLIGHT;
             double to = initial + (length-initial)*phase/FLIGHT;

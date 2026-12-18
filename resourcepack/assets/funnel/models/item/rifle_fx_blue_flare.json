@@ -1,0 +1,1 @@
+{"ambientocclusion":false,"gui_light":"front","textures":{"0":"funnel:item/rifle_fx_blue_flare","particle":"funnel:item/rifle_fx_blue_flare"},"elements":[{"shade":false,"from":[0,0,8],"to":[16,16,8],"faces":{"north":{"texture":"#0","uv":[0,0,16,16],"rotation":0},"south":{"texture":"#0","uv":[0,0,16,16],"rotation":0}}}]}

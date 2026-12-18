@@ -368,6 +368,8 @@ heavy-weapons:
     range: 56.0
     # ビームのダメージ（HP）
     beam-damage: 3.0
+    # 左右各砲の光の太さ（当たり判定は変化しません）
+    beam-width: 1.25
 
 # 追加兵装
 advanced-weapons:
@@ -650,3 +652,12 @@ hover-mounts:
     deployment-ticks: 0
     # 収納後CT（秒）
     storage-cooldown-seconds: 0
+
+# ビーム・マグナム（右クリックで単発射撃）
+beam-magnum:
+  enabled: true
+  damage: 10.0
+  range: 64.0
+  cooldown-ticks: 40
+  hit-radius: 0.34
+  beam-width: 0.56

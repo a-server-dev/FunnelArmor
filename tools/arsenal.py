@@ -777,3 +777,56 @@ for key in ("inner", "outer", "root", "controller"):
                 )
         tube(8, 8, 8, 1.44, 4.34, 10)
     save()
+
+
+def magnum():
+    # Receiver around the grip, exposed five-pack cassette and stepped barrel.
+    global name, file, model, parts, groups
+    name = "magnum_controller"
+    assets = root / "resourcepack/assets/funnel"
+    file = assets / "models/item/magnum_controller.json"
+    pose = json.loads((file.parent / "freedom_lupus_rifle.json").read_text())["display"]
+    pose["gui"] = dict(rotation=[20, -60, -15], translation=[3,-1,0], scale=[.44]*3)
+    model = dict(ambientocclusion=False, textures={"0":"funnel:item/heavy_weapon_palette","particle":"#0"}, display=pose)
+    parts, groups = [], {}
+    box(8,8,8,1.45,4,1.75,1,"Grip","x",-22.5)
+    box(8,6.23,7.28,1.65,.45,2,2,"Grip")
+    box(8,9.95,10.4,2.45,2.25,14,1)
+    box(8,11.42,10.55,3.05,1.48,14.3,2)
+    box(8,10.4,3.2,2.6,3,3.6,1,"Stock")
+    box(8,10.4,1.45,2.8,3.32,.6,0,"Stock")
+    box(8,8.25,10.2,.48,.28,2.4,0,"Trigger")
+    box(8,8.66,11.35,.48,1.1,.3,0,"Trigger")
+    box(8,12.42,9,1.9,.6,7,1,"Sight")
+    box(8,13,10.4,1.53,.85,2.85,0,"Sight")
+    box(8,13,11.85,1.12,.52,.12,14,"Sight",lit=True)
+    box(8,10.3,17.8,3.82,4.3,3.1,1,"Breech")
+    tube(8,10.55,23.4,1.02,8.8,2)
+    tube(8,10.55,20.1,1.52,2.1,0)
+    tube(8,10.55,28.4,.73,4.4,1)
+    for z in (21.35,24.8,25.5,26.2,27.3,29.9):
+        tube(8,10.55,z,1.14,.3,3 if z==21.35 else 1)
+    tube(8,10.55,30.6,.98,1.16,2)
+    tube(8,10.55,31.22,.72,.15,0)
+    tube(8,10.55,31.32,.4,.08,12,lit=True)
+    for side in sides:
+        x=8+side*1.62
+        box(x,10.45,8.6,.45,2.36,8.1,2)
+        box(x+side*.25,10.75,8.4,.1,.24,6,3)
+        box(x,10.62,14.3,.5,3,3.9,1)
+        box(x,10.45,20.42,.57,2.2,3.7,2)
+        box(x+side*.32,10.52,20.4,.13,.46,2.54,0)
+        for j in range(3):
+            box(x+side*.29,11.25,13+j*.53,.12,.78,.26,0,"Vents","x",22.5)
+        for j in range(5):
+            z=12.33+j*.76
+            box(8+side*.78,8.15,z,1.54,2.85,.71,12,"E-pack")
+            box(8+side*1.57,8.12,z,.09,1.9,.45,13,"E-pack")
+            box(8+side*.8,6.65,z,1.6,.32,.73,0,"E-pack")
+            box(8+side*1.64,7,z,.12,.26,.49,10,"E-pack")
+    save()
+    (assets / "items/magnum_controller.json").write_text(
+        json.dumps({"model":{"type":"minecraft:model","model":"funnel:item/magnum_controller"}})+"\n")
+
+
+magnum()

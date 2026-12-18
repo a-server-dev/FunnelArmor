@@ -56,6 +56,7 @@ class ResourcePackTest {
             "fin_barrier_face",
             "waverider_hull",
             "waverider_controller",
+            "magnum_controller",
             "sniper_controller",
             "godfinger_controller",
             "akatsuki_controller",
@@ -393,7 +394,7 @@ class ResourcePackTest {
                             continue;
                         }
                         if (entry.getName().matches(
-                                "assets/funnel/models/item/(epyon_(shield|beam_sword|rod_link|rod_tip)|heavyarms_gatling_(body|rotor)|freedom_(backpack|wing_blue|wing_navy|wing_middle|wing_lower|wing_auxiliary|balaena|railgun|lupus_rifle))\\.json")) {
+                                "assets/funnel/models/item/(magnum_controller|epyon_(shield|beam_sword|rod_link|rod_tip)|heavyarms_gatling_(body|rotor)|freedom_(backpack|wing_blue|wing_navy|wing_middle|wing_lower|wing_auxiliary|balaena|railgun|lupus_rifle))\\.json")) {
                             assertEquals(entry.getName().endsWith("/epyon_beam_sword.json")?"funnel:item/epyon_beam_sword":entry.getName().contains("/freedom_wing_")?"funnel:item/freedom_wing_palette":"funnel:item/heavy_weapon_palette",
                                 model.getAsJsonObject("textures").get("0").getAsString());
                             assertTrue(model.getAsJsonArray("elements").size() >= 12, entry.getName());
@@ -428,7 +429,7 @@ class ResourcePackTest {
                         }
                         String textureId = model.getAsJsonObject("textures").get("0").getAsString();
                         boolean rifleFx = entry.getName().matches(
-                                "assets/funnel/models/item/rifle_fx_(rose|mint|green|cyan|gold)_(beam|flare|ring|impact)[.]json");
+                                "assets/funnel/models/item/rifle_fx_(rose|mint|green|cyan|gold|blue)_(beam|flare|ring|impact)[.]json");
                         if (rifleFx) {
                             rifleEffects++;
                             String name = entry.getName().substring(entry.getName().lastIndexOf('/')+1,
@@ -462,8 +463,8 @@ class ResourcePackTest {
                     zip.closeEntry();
                 }
             }
-            assertEquals(20, rifleEffects, "Four rifle sprites for each of five hues");
-            assertEquals(75, checked - rifleEffects, "Includes the fin barrier and the Heavyarms missile models");
+            assertEquals(24, rifleEffects, "Four rifle sprites for each of six hues");
+            assertEquals(76, checked - rifleEffects, "Includes the fin barrier and the Heavyarms missile models");
             assertEquals(2, aerialAliases, "Generic Aerial controller and legacy bit aliases");
             assertEquals(27, aerialExports, "14 legacy models + 11 live bit-first pieces + idle and blocking v2 shields");
         }

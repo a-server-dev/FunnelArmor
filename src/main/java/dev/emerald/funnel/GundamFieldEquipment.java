@@ -66,6 +66,7 @@ final class GundamFieldEquipment implements Listener {
         CROSSBONE("crossbone", "§fクロスボーンX1 ブランド・マーカー", "§eF: 正面ガード",
                 "§b左クリック: 左腕で殴る / 右クリック: 右腕で殴る",
                 "§dガード中に右クリック: 右腕で踏み込み突き"),
+        MAGNUM("magnum", "§dユニコーン ビーム・マグナム", "§e右クリック: 高出力ビームを単発射撃"),
         SNIPER("sniper", "§aデュナメス GNスナイパーライフル", "§eしゃがんで照準を維持: 狙撃姿勢",
                 "§b右クリック: 射撃 / 照準安定時は威力強化"),
         GODFINGER("godfinger", "§6ゴッドガンダム ゴッドフィンガー", "§e右クリック: 短く踏み込みモブをつかむ",
@@ -274,6 +275,18 @@ final class GundamFieldEquipment implements Listener {
                 if (!mounts.driving(player, kind.mount())) mounts.board(player, kind.mount());
                 else fireMountedPrimary(player, kind, now);
             }
+            case MAGNUM -> {
+                var config = plugin.getConfig();
+                if (!config.getBoolean("beam-magnum.enabled", true)) return;
+                int delay = Math.clamp(config.getInt("beam-magnum.cooldown-ticks", 40), 5, 120000);
+                if (!cooldown(player, kind, now, delay)) return;
+                Location eye = player.getEyeLocation();
+                ShotSound.MAGNUM.play(eye, 1f);
+                shoot(player, eye, eye.getDirection(), magnumNumber("range", 64, 1, 256),
+                        DamageSettings.read(config, "beam-magnum.damage", 10), Color.fromRGB(255,57,140),
+                        true, magnumNumber("hit-radius", .34, .01, 2), RifleLight.Hue.ROSE,
+                        (float)magnumNumber("beam-width", .56, .05, 2));
+            }
             case SNIPER -> {
                 if (!cooldown(player, kind, now, 30)) return;
                 boolean scoped = state.steadyTicks >= 15 && player.isSneaking();
@@ -366,6 +379,11 @@ final class GundamFieldEquipment implements Listener {
                 || (kind != Kind.WAVERIDER && kind != Kind.DENDROBIUM) || !mounts.driving(player, kind.mount())
                 || mounts.ramming(player)) return;
         fireMountedSecondary(player, kind, Bukkit.getCurrentTick());
+    }
+
+    private double magnumNumber(String key, double fallback, double min, double max) {
+        double value = plugin.getConfig().getDouble("beam-magnum." + key, fallback);
+        return Double.isFinite(value) ? Math.clamp(value, min, max) : fallback;
     }
 
     private double mountNumber(String key,double fallback,double min,double max){

@@ -53,5 +53,10 @@
     "sounds": [
       "funnel:weapons/charge"
     ]
+  },
+  "weapons.magnum": {
+    "sounds": [
+      "funnel:weapons/magnum"
+    ]
   }
 }
