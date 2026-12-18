@@ -848,7 +848,7 @@ def neozeong():
     paint = Image.new("RGB", (64,64))
     for i,hexcode in enumerate(("151421","343242","555665","898896",
             "b6b6bd","fff6ee","551729","7c2030","982536","ad303d",
-            "c5434b","e9786f","eea890","e9486a","f4dbbc","8deee4")):
+            "c5434b","e9786f","da8b21","ffcb44","fff2ab","72ffbf")):
         x,y=i%4*16,i//4*16
         paint.paste("#"+hexcode,(x,y,x+16,y+16))
     paint.save(assets/"textures/item/neozeong_palette.png")
@@ -861,7 +861,11 @@ def neozeong():
 
     def nozzle(x,y,z,r):
         for i,(k,c) in enumerate(((1,3),(.83,1),(.66,0),(.36,2),(.21,0))):
-            roundel(x,y,z+i*.085,r*k,.22,c)
+            if r<.6:
+                if i in (0,2):
+                    box(x,y,z+i*.085,1.56*r*k,1.56*r*k,.22,c)
+            else:
+                roundel(x,y,z+i*.085,r*k,.22,c)
 
     # Continuous keel, inset waist and sealed central apron.
     box(8,10,1,5.6,11,6,1)
@@ -873,51 +877,89 @@ def neozeong():
     box(8,3.7,6.4,2.85,3.3,1,10)
     box(8,3.6,7,1.1,2.35,.22,4)
     box(8,3.6,7.15,.65,1.88,.16,0)
-    box(8,3.6,7.25,.33,1.45,.08,13,lit=True)
+    box(8,3.6,7.25,.33,1.45,.08,2)
     box(8,6.9,6.25,1.4,1.8,.4,4)
     # Rear thruster pack under the waist.
     for x in (6.1,9.9):
         for y,r,c in ((1.8,1.6,1),(.3,1.76,2),(-.12,1.82,0)):
             tube(x,y,-1,r,1.8 if y>0 else .42,c,"Verniers","y")
-    # Small command unit nested between the high clavicles.
-    box(8,14,4.7,2.1,2.5,1.8,6)
-    box(8,15.1,4,1.56,1.4,1.9,9)
-    box(8,15,5,.99,.38,.22,0)
-    box(8,15,5.15,.31,.22,.11,15,lit=True)
-    box(8,16.18,4.6,.25,1.92,.35,10)
+    # Tangent segments, backed by a darker rim. Keep the crown below y=32.
+    for i in range(16):
+        a = i*pi/8
+        rot = ((i+2)%4-2)*22.5
+        for r,w,z,c in ((18.92,1.05,-7,12),(18.85,.66,-6.93,13),(18.68,.19,-6.84,14)):
+            dims = (w, .4*r+.16)
+            if ((i+2)//4)%2:
+                dims = dims[::-1]
+            box(8+r*cos(a),12+r*sin(a),z,*dims,.45,c,"Shard","z",rot,True)
+        if i%2==0:
+            box(8+18.86*cos(a),12+18.86*sin(a),-6.68,.81,.81,.27,14,"Shard","z",45,True)
+
+    # Recessed collar, Sinanju helm and layered chest escutcheon.
+    box(8,15.6,3.35,1.05,4.6,1.7,6)
+    box(8,16.44,4.24,.49,3.6,.4,1)
+    box(8,14.15,5,2.56,2,1.54,6)
+    box(8,15.49,5.54,1.4,1.04,1.27,8)
+    box(8,15.98,5.68,1.05,.49,1,9)
+    box(8,15.49,6.24,1.28,.49,.26,0)
+    box(8,15.48,6.39,.31,.24,.1,15,lit=True)
+    box(8,15.09,6.3,.45,.47,.31,1)
+    box(8,15.83,6.38,.38,.38,.18,10,"Crest","z",45)
+    box(8,16.42,6.24,.115,1.13,.17,10)
+    box(8,14.38,6.03,2.1,1.11,.35,0)
+    box(8,14.15,6.29,.11,.78,.12,14)
+    box(8,12.36,5.79,2.96,2.75,1.39,8)
+    box(8,12.69,6.19,2.12,2.12,.88,9,"Keel","z",45)
+    nozzle(8,13.4,6.68,.26)
+    nozzle(8,10.66,6.03,.4)
     for s in sides:
         def p(x,y,z,w,h,d,c,a=0):
             box(8+s*x,y,z,w,h,d,c,"Carapace","z",s*a)
-        p(.56,15.47,5.26,.79,.42,.4,10,22.5)
-        p(.68,14.62,5.18,.42,.85,.34,8,-22.5)
-        p(.87,15.8,4.8,.22,1.84,.25,9,-45)
-        p(1.72,12.7,5,2.4,2.55,1.55,9,22.5)
-        p(1.66,11.4,5.35,2,.33,.65,6,22.5)
-        p(1.59,10.3,4.85,1.26,1.4,.62,8,-22.5)
-        p(1.9,9.8,5.26,.64,.13,.12,5)
+        p(.44,15.81,6.36,.78,.17,.16,9,22.5)
+        p(.55,15.13,6.32,.28,.62,.27,8,-22.5)
+        p(.8,15.49,5.7,.23,.73,.57,7)
+        p(1.58,16.16,4.34,.76,3.4,.86,8,-22.5)
+        p(1.68,16.25,4.82,.25,3.29,.15,10,-22.5)
+        p(1.77,14.95,5.21,1.86,.86,1.24,6,45)
+        p(1.81,15.05,5.89,1.69,.54,.32,9,45)
+        for k in range(3):
+            p(.46-.11*k,14.63-.255*k,6.269,.99-.25*k,.105,.08,14,22.5)
+        p(.88,14.71,6.26,.16,.45,.12,12,-22.5)
+        p(2.82,12.41,5.19,2.54,3.72,1.93,8,-22.5)
+        p(2.61,13.03,5.78,2.43,1.61,1.08,9,22.5)
+        p(2.3,10.32,4.78,1.36,1.61,.9,7,22.5)
+        p(2.25,9.57,5.28,.88,.21,.14,5,22.5)
+        p(2.7,8.35,4.68,3.97,1.38,1.6,2,22.5)
+        nozzle(8+s*4.46,9.05,5.51,.81)
+        # Paired scabbards and locking collars on the rear deck.
+        p(2.29,13.51,-3.55,3.71,4.39,5.3,7)
+        p(2.29,15.71,-3.41,3.19,.56,5.15,9)
+        p(2.29,13.38,-6.29,2.89,2.96,.5,2)
+        p(2.29,13.38,-6.59,2.31,2.37,.22,0)
+        p(2.29,13.38,-6.77,1.42,1.65,.28,1)
         # Raked shoulder shells taper outward to blade antennae.
-        for i in range(21):
-            t=i/20
+        for i in range(14):
+            t=i/13
             x=1.6+8.6*t
             y=13.55+3.1*t
             h=2.4+2.2*sin(pi*t)**.65
             d=4+3.1*sin(pi*t)**.65
-            p(x,y,1.9,.46,h,d,8 if i!=12 else 7)
-            p(x,y+.25,2.25,.45,h*.65,d+.14,9)
-            p(x,y+h*.46,2,.45,.29,d*.72,10)
+            p(x,y,1.9,.68,h,d,8 if i!=8 else 7)
+            p(x,y+.25,2.25,.68,h*.65,d+.14,9)
+            p(x,y+h*.46,2,.68,.29,d*.72,10)
         for x,y in ((6,15.7),(8.8,17.5)):
             roundel(8+s*x,y,5.1,.8,1.9,6)
             roundel(8+s*x,y,6.1,.62,.32,3)
             roundel(8+s*x,y,6.32,.39,.17,4)
-        for i in range(34):
-            t=i/34
+        for i in range(24):
+            t=i/24
             x=10.2+3.15*t
             w=2.68*(1-t)**.83
-            y=17.1+i*.425
-            p(x,y,1,w,.45,1.95*w,8)
-            p(x+.16*w,y,1+.43*w,.48*w,.445,1.22*w,10)
-            if 3<i<25:
-                p(x-.17*w,y,1+w,.29*w,.446,.28,2 if i<17 else 6)
+            y=17.1+i*.598
+            p(x,y,1,w,.613,1.95*w,8)
+            p(x+.16*w,y,1+.43*w,.48*w,.611,1.22*w,10)
+            if 2<i<18:
+                p(x-.17*w,y,1+w,.29*w,.61,.28,2 if i<17 else 6)
         p(10.4,13,1,2.3,8,4,8,22.5)
         p(11,12.5,2,1.5,6.5,3,9,22.5)
         nozzle(8+s*9.7,14.3,5,1.2)
@@ -957,16 +999,16 @@ def neozeong():
         p(5.2,2.93,6.48,1.86,.26,.11,6)
         p(2.8,2.6,6.4,.84,.75,.15,3)
         # Splayed long tanks, one white identification band per side.
-        for i in range(58):
-            t=i/57
+        for i in range(23):
+            t=i/22
             x=4.34+3.72*t
-            y=2.05-i*.284
+            y=2.05-i*.733
             r=2.65-.28*t-.35*max(0,(t-.92)/.08)
-            c=5 if 41<=i<=45 else 7 if i in (10,32,54) else 8
-            for j in range(4):
-                angle=j*pi/8
-                p(x,y,0,2*r*cos(angle),.296,2*r*sin(angle+pi/16),c)
-            p(x+.84,y,r*.928,.47,.292,.18,5 if c==5 else 9)
+            c=5 if 16<=i<=17 else 7 if i in (4,12,21) else 8
+            for j in range(3):
+                angle=j*pi/6
+                p(x,y,0,2*r*cos(angle),.743,2*r*sin(angle+pi/12),c)
+            p(x+.84,y,r*.928,.47,.739,.18,5 if c==5 else 9)
         for y,r,c in ((-14.29,2.15,6),(-14.55,2.03,2),(-14.78,1.83,1)):
             tube(8+8.1*s,y,0,r,.28,c,"Caps","y")
         p(7.6,-12.3,2.38,.47,3.55,.25,6)
@@ -974,6 +1016,24 @@ def neozeong():
         for y in (6,12):
             for z,r,c in ((-4,2,2),(-4.4,1.7,0),(-4.7,1.2,6)):
                 roundel(8+3*s,y,z,r,.5,c)
+    # Cull only faces fully buried in another unrotated solid.
+    solids = [e for e in parts if "rotation" not in e]
+    for e in solids:
+        lo,hi = e["from"],e["to"]
+        for other in solids:
+            if other is e:
+                continue
+            a,b = other["from"],other["to"]
+            if any(a[i]>hi[i] or b[i]<lo[i] for i in range(3)):
+                continue
+            for i,(neg,pos) in enumerate((("west","east"),("down","up"),("north","south"))):
+                if any(a[k]>lo[k] or b[k]<hi[k] for k in range(3) if k!=i):
+                    continue
+                if a[i]<lo[i]<=b[i]:
+                    e["faces"].pop(neg,None)
+                if a[i]<=hi[i]<b[i]:
+                    e["faces"].pop(pos,None)
+    parts = [e for e in parts if e["faces"]]
     save()
     # Pocket-size controller uses the same mesh, independent of the display scale.
     controller = "neozeong_controller"
