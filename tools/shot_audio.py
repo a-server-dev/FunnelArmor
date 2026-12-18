@@ -73,13 +73,8 @@ emit('gatling',.16,mechanical,.025)
 emit('missile',.78,rocket)
 emit('bazooka',1.21,lambda:rocket()+1.23*noise(65,320)*decay(.27)+.8*delayed(mechanical(),.09))
 emit('charge',.69,lambda:(tone(190+1620*t*t)+.4*tone(385+3250*t*t)+.18*noise(440,2300))*np.sin(t*np.pi/.69)**2)
-def magnum():
-    # Short capacitor snap, descending resonant discharge, then the distant report.
-    f=115+1420*decay(.079)+73*tone(24)*decay(.18)
-    crack=(noise(1800,8300)*.52+tone(730+13300*t))*decay(.027)
-    body=(.78*tone(f)+.36*tone(f*1.53)+.46*noise(150,1050))*decay(.23)
-    tail=(.58*noise(65,390)+.44*tone(50+82*decay(.11)))*decay(.42)
-    return crack+delayed(hit()+body+tail,.034)+.33*delayed(body,.178)+.23*delayed(mechanical(),.42)
-
-emit('magnum',1.56,magnum,.122)
+# The recorded Magnum cue is tracked directly. Preserve it on regeneration.
+if not (out/'magnum.ogg').is_file():
+    raise FileNotFoundError(out/'magnum.ogg')
+events['weapons.magnum']={'sounds':['funnel:weapons/magnum']}
 (root/'sounds.json').write_text(json.dumps(events,indent=2)+'\n')
