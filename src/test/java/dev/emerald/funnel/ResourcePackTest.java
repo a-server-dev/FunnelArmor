@@ -65,6 +65,7 @@ class ResourcePackTest {
             "waverider_hull",
             "waverider_controller",
             "magnum_controller",
+            "vsbr_controller", "vsbr_cannon",
             "sniper_controller",
             "godfinger_controller",
             "akatsuki_controller",
@@ -479,7 +480,7 @@ class ResourcePackTest {
                 }
             }
             assertEquals(28, rifleEffects, "Four rifle sprites for each of seven hues");
-            assertEquals(78, checked - rifleEffects, "Includes the fin barrier and the Heavyarms missile models");
+            assertEquals(80, checked - rifleEffects, "Includes the fin barrier and the Heavyarms missile models");
             assertEquals(2, aerialAliases, "Generic Aerial controller and legacy bit aliases");
             assertEquals(27, aerialExports, "14 legacy models + 11 live bit-first pieces + idle and blocking v2 shields");
         }

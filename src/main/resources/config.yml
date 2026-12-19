@@ -679,3 +679,13 @@ beam-magnum:
   cooldown-ticks: 40
   hit-radius: 0.34
   beam-width: 0.56
+
+vsbr:
+  deploy-ticks: 9
+  hold-ticks: 45
+  cooldown-ticks: 16
+  twin-cooldown-ticks: 36
+  range: 52
+  hit-radius: 0.2
+  damage: 5
+  twin-damage: 10

@@ -18,6 +18,7 @@ import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
@@ -69,6 +70,8 @@ final class GundamFieldEquipment implements Listener {
         CROSSBONE("crossbone", "§fクロスボーンX1 ブランド・マーカー", "§eF: 正面ガード",
                 "§b左クリック: 左腕で殴る / 右クリック: 右腕で殴る",
                 "§dガード中に右クリック: 右腕で踏み込み突き"),
+        VSBR("vsbr", "§bF91 ヴェスバー", "§e左クリック: 左砲 / 右クリック: 右砲 / F: 同時射撃",
+                "§7射撃時に背中から脇下へ自動展開"),
         MAGNUM("magnum", "§dユニコーン ビーム・マグナム", "§e右クリック: 高出力ビームを単発射撃"),
         SNIPER("sniper", "§aデュナメス GNスナイパーライフル", "§eしゃがんで照準を維持: 狙撃姿勢",
                 "§b右クリック: 射撃 / 照準安定時は威力強化"),
@@ -109,6 +112,14 @@ final class GundamFieldEquipment implements Listener {
         Location aimOrigin;
         int steadyTicks;
         Mob grabbed;
+        final ItemDisplay[] guns = new ItemDisplay[2];
+        double extension;
+        long holdUntil;
+        int pending;
+
+        void dispose() {
+            for (ItemDisplay gun : guns) if (gun != null) gun.remove();
+        }
 
         State(Kind kind, Player player) {
             this.kind = kind;
@@ -150,6 +161,7 @@ final class GundamFieldEquipment implements Listener {
         task.cancel();
         mounts.stop();
         for (Player player : Bukkit.getOnlinePlayers()) brandOffhand.recoverIfNeeded(player);
+        states.values().forEach(State::dispose);
         states.clear();
         cooldowns.clear();
         secondaryCooldowns.clear();
@@ -219,6 +231,7 @@ final class GundamFieldEquipment implements Listener {
     private State state(Player player, Kind kind) {
         State state = states.get(player.getUniqueId());
         if (state != null && state.kind == kind && state.world.equals(player.getWorld().getUID())) return state;
+        if (state != null) state.dispose();
         state = new State(kind, player);
         states.put(player.getUniqueId(), state);
         return state;
@@ -240,6 +253,11 @@ final class GundamFieldEquipment implements Listener {
     public void onSwap(PlayerSwapHandItemsEvent event) {
         Player player = event.getPlayer();
         Kind kind = held(player);
+        if (kind == Kind.VSBR && usable(player)) {
+            event.setCancelled(true);
+            requestVsbr(player,3);
+            return;
+        }
         if (!usable(player) || (kind != Kind.AKATSUKI && kind != Kind.CROSSBONE && (kind == null || kind.mount() == null))) return;
         event.setCancelled(true);
         State state = state(player, kind);
@@ -279,6 +297,7 @@ final class GundamFieldEquipment implements Listener {
                 if (!mounts.driving(player, kind.mount())) mounts.board(player, kind.mount());
                 else fireMountedPrimary(player, kind, now);
             }
+            case VSBR -> requestVsbr(player,2);
             case MAGNUM -> {
                 var config = plugin.getConfig();
                 if (!config.getBoolean("beam-magnum.enabled", true)) return;
@@ -458,6 +477,11 @@ final class GundamFieldEquipment implements Listener {
         Player player = event.getPlayer();
         if (event.getHand() != EquipmentSlot.HAND || !usable(player)) return;
         Kind controller = held(player);
+        if (controller == Kind.VSBR) {
+            event.setCancelled(true);
+            requestVsbr(player,2);
+            return;
+        }
         if (mounts.boardRear(player, event.getRightClicked())) {
             event.setCancelled(true);
         } else if ((controller == Kind.WAVERIDER || controller == Kind.DENDROBIUM || controller == Kind.NEO_ZEONG)
@@ -521,6 +545,7 @@ final class GundamFieldEquipment implements Listener {
             State state = entry.getValue();
             if (player == null || !usable(player) || held(player) != state.kind
                     || !player.getWorld().getUID().equals(state.world)) {
+                state.dispose();
                 it.remove();
             }
         }
@@ -539,6 +564,7 @@ final class GundamFieldEquipment implements Listener {
             }
             if (kind == null) continue;
             State state = state(player, kind);
+            if (kind == Kind.VSBR) updateVsbr(player,state,now);
             if (kind == Kind.SNIPER) updateAim(player, state);
             if (kind == Kind.GODFINGER) updateGrab(player, state, now);
             if (state.guardUntil > now && now % 4 == 0) {
@@ -576,6 +602,80 @@ final class GundamFieldEquipment implements Listener {
                 world.spawnParticle(Particle.DUST, spark, 1, 0, 0, 0, 0, point < 3 ? core : pink);
             }
         }
+    }
+
+    private void forget(Player player) {
+        State old = states.remove(player.getUniqueId());
+        if (old != null) old.dispose();
+    }
+
+    private void requestVsbr(Player player, int mask) {
+        State s = state(player, Kind.VSBR);
+        if (s.pending != 0) return;
+        int delay = mask == 3 ? plugin.getConfig().getInt("vsbr.twin-cooldown-ticks",36)
+                : plugin.getConfig().getInt("vsbr.cooldown-ticks",16);
+        if (cooldown(player,Kind.VSBR,Bukkit.getCurrentTick(),Math.clamp(delay,1,12000)))
+            s.pending = mask;
+    }
+
+    @EventHandler
+    public void onVsbrSwing(PlayerAnimationEvent event) {
+        Player player = event.getPlayer();
+        if (event.getAnimationType() == PlayerAnimationType.ARM_SWING && usable(player)
+                && held(player) == Kind.VSBR) requestVsbr(player,1);
+    }
+
+    private void updateVsbr(Player player, State s, long now) {
+        var cfg = plugin.getConfig();
+        double step = 1.0 / Math.clamp(cfg.getInt("vsbr.deploy-ticks",9),1,80);
+        s.extension = Math.clamp(s.extension + (s.pending != 0 || now < s.holdUntil ? step : -step),0,1);
+        double t = s.extension*s.extension*(3-2*s.extension);
+        boolean fire = s.pending != 0 && t >= .999999;
+        Location eye = player.getEyeLocation();
+        double yaw = Math.toRadians(eye.getYaw());
+        Vector front = new Vector(-Math.sin(yaw),0,Math.cos(yaw));
+        Vector right = new Vector(-front.getZ(),0,front.getX());
+        double range = Math.clamp(cfg.getDouble("vsbr.range",52),1,256);
+        var hit = fire ? trace(player,range,Math.clamp(cfg.getDouble("vsbr.hit-radius",.2),.01,2),
+                entity -> shotTarget(player,entity)) : null;
+        Vector aim = hit == null ? eye.toVector().add(eye.getDirection().multiply(range)) : hit.getHitPosition();
+        for (int i=0; i<2; i++) {
+            // Pivot outboard first, then sweep the barrels down and forward under the arms.
+            double arc = Math.sin(Math.PI*t);
+            Location pivot = eye.clone().subtract(0,.23+.31*t+.13*arc,0)
+                    .add(front.clone().multiply(-.41+.44*t))
+                    .add(right.clone().multiply((2*i-1)*(.21+.23*t+.26*arc)));
+            pivot.setPitch((float)(92*(1-t)+eye.getPitch()*t));
+            if (s.guns[i] == null || !s.guns[i].isValid()) {
+                s.guns[i] = player.getWorld().spawn(pivot,ItemDisplay.class,d -> {
+                    ItemStack gun = new ItemStack(Material.PAPER);
+                    var meta = gun.getItemMeta();
+                    meta.setItemModel(new NamespacedKey("funnel","vsbr_cannon"));
+                    gun.setItemMeta(meta);
+                    d.setItemStack(gun);
+                    d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
+                    d.setPersistent(false);
+                    d.setTeleportDuration(1);
+                });
+            } else s.guns[i].teleport(pivot);
+            if (fire && (s.pending & (1<<i)) != 0) {
+                Location muzzle = pivot.clone().add(pivot.getDirection().multiply(1.4));
+                if (eye.distanceSquared(muzzle) > eye.toVector().distanceSquared(aim)
+                        || eye.getWorld().rayTraceBlocks(eye,muzzle.toVector().subtract(eye.toVector()).normalize(),
+                        eye.distance(muzzle),FluidCollisionMode.NEVER,true) != null) muzzle = pivot;
+                Vector beam = aim.clone().subtract(muzzle.toVector());
+                if (beam.lengthSquared() > .001)
+                    RifleLight.draw(plugin,muzzle,beam,beam.length(),RifleLight.Hue.MINT,.29f,hit!=null);
+            }
+        }
+        if (!fire) return;
+        boolean twin = s.pending == 3;
+        s.pending = 0;
+        s.holdUntil = now + Math.clamp(cfg.getInt("vsbr.hold-ticks",45),0,12000);
+        ShotSound.CANNON.play(eye,twin ? .94f : 1.24f);
+        // One combined hit avoids vanilla damage immunity swallowing the second beam.
+        if (hit != null && hit.getHitEntity() instanceof LivingEntity target)
+            target.damage(DamageSettings.read(cfg,twin ? "vsbr.twin-damage" : "vsbr.damage",twin ? 10 : 5),player);
     }
 
     private void updateAim(Player player, State state) {
@@ -732,7 +832,7 @@ final class GundamFieldEquipment implements Listener {
     }
 
     private void clear(Player player) {
-        states.remove(player.getUniqueId());
+        forget(player);
         mounts.clear(player.getUniqueId());
     }
 
@@ -775,6 +875,6 @@ final class GundamFieldEquipment implements Listener {
         Player player = event.getPlayer();
         if (controllerKind(player, event.getNewSlot()) != Kind.CROSSBONE)
             brandOffhand.recoverIfNeeded(player);
-        states.remove(player.getUniqueId());
+        forget(player);
     }
 }

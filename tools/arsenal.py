@@ -1049,3 +1049,47 @@ def neozeong():
 
 
 neozeong()
+
+
+def vsbr():
+    global name, file, model, parts, groups
+    assets = root / "resourcepack/assets/funnel"
+    for role in ("cannon","controller"):
+        name = "vsbr_"+role
+        file = assets / f"models/item/{name}.json"
+        pose = {"fixed":{"rotation":[0,180,0]}}
+        if role == "controller":
+            pose["gui"] = dict(rotation=[18,126,-30],scale=[.6]*3,translation=[-3,-1,0])
+            for mode in ("firstperson","thirdperson"):
+                for hand in ("left","right"):
+                    pose[mode+"_"+hand+"hand"] = dict(scale=[0]*3)
+        model = dict(ambientocclusion=False,textures={"0":"funnel:item/heavy_weapon_palette","particle":"#0"},display=pose)
+        parts,groups=[],{}
+        box(8,8,12,2.5,2.8,20,1)
+        box(8,8,6,3.4,4.4,9,6)
+        box(8,8,2,3.6,4.6,1,2)
+        box(8,8,1.4,2.6,3,.3,0)
+        box(8,8,10,3.7,4.7,1.25,4)
+        for side in sides:
+            x=8+side*1.6
+            box(x,8,6,.5,3.6,5.8,7)
+            tube(x+side*.35,8,7,1.16,.42,2,"Pivot","x")
+            tube(x+side*.6,8,7,.69,.18,0,"Pivot","x")
+            box(x,8,13.7,.64,3.8,5.86,7)
+            box(x,8,17.1,.54,3.36,1.34,6,"Cheek","x",22.5)
+            box(x+side*.36,8.8,13.4,.12,.44,4.7,8)
+            for j in range(3):
+                box(x+side*.38,7.6,12+j*.74,.14,1.1,.38,0,"Vent","x",22.5)
+            box(8,8+side*1.06,22.9,2.66,1.28,12,4)
+            box(8,8+side*1.74,21,1.74,.24,7,5)
+            box(8,8+side*.9,29.4,2.25,.91,1,3)
+        box(8,8,25,2.2,.8,10,0)
+        box(8,8,30.05,1.72,.5,.21,14,lit=True)
+        box(8,10.15,14,1.3,.65,3.2,1)
+        box(8,10.15,15.66,1,.44,.18,14,lit=True)
+        save()
+        (assets/"items"/(name+".json")).write_text(json.dumps(
+            {"model":{"type":"minecraft:model","model":"funnel:item/"+name}})+"\n")
+
+
+vsbr()
