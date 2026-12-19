@@ -169,7 +169,7 @@ to your Cloudflare R2 bucket without opening a port on the Paper/Velocity PCs.
 
    ```yaml
    pack:
-     send-on-join: true
+     send-on-join: false
      require: false
      external-base-url: "https://packs.example.com"  # YOUR public R2 domain
      external-url: ""
@@ -304,6 +304,8 @@ exception; the server can only see the status, not the client's exact error.
 - Login never automatically calls the Minecraft resource-pack prompt.
 - Players only receive the resource pack when `/funnel pack` is executed
   explicitly; admins may send it to an online user with `/funnel pack <player>`.
+  Manual requests add only the FunnelArmor pack and preserve ResourcePackFlow packs.
+  FunnelArmor ignores status events for other pack IDs.
 - `pack.send-on-join` is set to `false` in the bundled config and
   is no longer used by the code, even if an existing config still says true.
 - `/funnel <TAB>`: displays usable subcommands with permission filtering.

@@ -120,6 +120,8 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
     private final Map<UUID, BarrierDurability.State> finBarrierHealth = new ConcurrentHashMap<>();
     private final Map<UUID, BarrierDurability.State> shieldHealth = new ConcurrentHashMap<>();
     private HttpServer httpServer;
+    // Stable across pack revisions. Never replace packs owned by ResourcePackFlow.
+    private static final UUID PACK_ID = UUID.fromString("becd67b4-5cc6-4e4d-91af-bb1cda08cbb7");
     private byte[] packBytes;
     private String sha1;
     private Path packPath;
@@ -405,10 +407,9 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
             getLogger().warning("Invalid resource-pack URL: " + ex.getMessage());
             return false;
         }
-        player.setResourcePack(url, sha1, getConfig().getBoolean("pack.require", false),
-                Component.text("ファンネル用3Dモデルを表示するリソースパックです。"));
-        // player.sendMessage("§bファンネルのパックを要求しました: §7" + url);
-        // getLogger().info("Requested resource pack for " + player.getName() + " from " + url);
+        lastObservedPackStatus.remove(player.getUniqueId());
+        player.addResourcePack(PACK_ID, url, HexFormat.of().parseHex(sha1),
+                "ファンネル用3Dモデルを表示するリソースパックです。", getConfig().getBoolean("pack.require", false));
         if (url.contains("127.0.0.1") && player.getAddress() != null
                 && !player.getAddress().getAddress().isLoopbackAddress()) {
             player.sendMessage("§e警告: URLが127.0.0.1です。別PCの場合は config.yml の pack.embedded-http.public-host にサーバーの到達可能なホスト名/IPを設定してください。");
@@ -1589,6 +1590,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
         shotAimTargets.remove(e.getEntity().getUniqueId());
     }
     @EventHandler public void onPack(PlayerResourcePackStatusEvent e) {
+        if (!PACK_ID.equals(e.getID())) return;
         lastObservedPackStatus.put(e.getPlayer().getUniqueId(), e.getStatus().name());
         // getLogger().info("Resource pack " + e.getPlayer().getName() + ": " + e.getStatus());
         switch (e.getStatus()) {
