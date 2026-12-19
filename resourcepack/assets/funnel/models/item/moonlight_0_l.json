@@ -1,0 +1,1 @@
+{"ambientocclusion":false,"textures":{"0":"funnel:item/moonlight_0","1":"funnel:item/moonlight_1","particle":"#0"},"elements":[{"from":[-8,8,8.02],"to":[8,19,8.02],"shade":false,"light_emission":15,"faces":{"south":{"texture":"#0","uv":[16,0,0,16]},"north":{"texture":"#0","uv":[0,0,16,16]}}}]}

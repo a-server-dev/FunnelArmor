@@ -28,13 +28,13 @@ class FunnelCommandAccessTest {
     }
 
     @Test void catalogHasUniqueNonLegacyEquipmentKinds() {
-        assertEquals(26, FunnelGiftCatalog.ALL.size());
-        assertEquals(26, new HashSet<>(FunnelGiftCatalog.ALL).size());
+        assertEquals(27, FunnelGiftCatalog.ALL.size());
+        assertEquals(27, new HashSet<>(FunnelGiftCatalog.ALL).size());
         assertEquals(java.util.List.of("all"), FunnelGiftCatalog.OPTIONS);
         for(String kind:FunnelGiftCatalog.ALL) assertFalse(FunnelGiftCatalog.supported(kind));
         assertTrue(FunnelGiftCatalog.supported("all"));
         assertTrue(FunnelGiftCatalog.ALL.containsAll(java.util.List.of("hammer", "destiny",
-                "akatsuki", "waverider", "dendrobium", "neozeong", "basejabber", "crossbone", "vsbr", "magnum", "sniper", "godfinger")));
+                "akatsuki", "waverider", "dendrobium", "neozeong", "basejabber", "crossbone", "moonlight", "vsbr", "magnum", "sniper", "godfinger")));
         for (String kind : java.util.List.of("gn", "gn2", "gnv")) {
             assertFalse(FunnelGiftCatalog.supported(kind));
             assertFalse(FunnelGiftCatalog.ALL.contains(kind));

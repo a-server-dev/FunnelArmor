@@ -461,6 +461,7 @@ class ResourcePackTest {
                                 textureId.equals("funnel:item/fin_barrier_face") ||
                                 textureId.equals("funnel:item/heavy_weapon_palette") ||
                                 textureId.equals("funnel:item/neozeong_palette") ||
+                                textureId.equals("funnel:item/moonlight_0") ||
                                 textureId.equals("funnel:item/hover_vehicle_palette"),
                                 "Unexpected texture " + textureId);
                         if (entry.getName().endsWith("/funnel_drone_4.json")) {
@@ -480,7 +481,7 @@ class ResourcePackTest {
                 }
             }
             assertEquals(28, rifleEffects, "Four rifle sprites for each of seven hues");
-            assertEquals(80, checked - rifleEffects, "Includes the fin barrier and the Heavyarms missile models");
+            assertEquals(85, checked - rifleEffects, "Includes the fin barrier and the Heavyarms missile models");
             assertEquals(2, aerialAliases, "Generic Aerial controller and legacy bit aliases");
             assertEquals(27, aerialExports, "14 legacy models + 11 live bit-first pieces + idle and blocking v2 shields");
         }

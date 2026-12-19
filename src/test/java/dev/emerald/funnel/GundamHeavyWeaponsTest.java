@@ -69,12 +69,12 @@ class GundamHeavyWeaponsTest {
     }
 
     @Test void allThreeAreIncludedInSharedGiveAllCatalogWithNoPerWeaponGive() {
-        assertEquals(26, FunnelGiftCatalog.ALL.size());
+        assertEquals(27, FunnelGiftCatalog.ALL.size());
         for(String type:List.of("atomic","mace","satellite")) {
             assertTrue(FunnelGiftCatalog.ALL.contains(type));
             assertFalse(FunnelGiftCatalog.OPTIONS.contains(type));
         }
-        assertEquals(26, new HashSet<>(FunnelGiftCatalog.ALL).size());
+        assertEquals(27, new HashSet<>(FunnelGiftCatalog.ALL).size());
     }
 
     @Test void atomicShieldAndSatelliteReflectorsAreSeparateVisualModels() throws Exception {

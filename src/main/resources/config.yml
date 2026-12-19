@@ -689,3 +689,14 @@ vsbr:
   hit-radius: 0.2
   damage: 5
   twin-damage: 10
+
+# 月光蝶。クールダウンは発動時から。粒子数を0にしても翼は表示されます。
+moonlight:
+  duration-ticks: 200
+  cooldown-ticks: 600
+  span: 18
+  particles-per-tick: 8
+  hover-height: 1.2
+  radius: 6
+  damage: 2
+  pulse-ticks: 20

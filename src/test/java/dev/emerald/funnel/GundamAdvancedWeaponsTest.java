@@ -28,7 +28,7 @@ class GundamAdvancedWeaponsTest {
     }
     @Test void weaponsAreRegisteredAndGnRemainsUndistributable(){
         assertTrue(FunnelGiftCatalog.ALL.containsAll(List.of("epyon","heavyarms","freedom")));
-        assertEquals(26, FunnelGiftCatalog.ALL.size());
+        assertEquals(27, FunnelGiftCatalog.ALL.size());
         assertFalse(FunnelGiftCatalog.supported("gn"));
         assertFalse(FunnelGiftCatalog.supported("gn2"));
         assertFalse(FunnelGiftCatalog.supported("gnv"));

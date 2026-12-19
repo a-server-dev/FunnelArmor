@@ -6,7 +6,7 @@ import java.util.List;
 final class FunnelGiftCatalog {
     static final List<String> ALL = List.of(
         "1", "3", "4", "aerial", "brau", "buster",
-        "saber", "hawk", "atomic", "mace", "satellite", "epyon", "heavyarms", "freedom", "hammer", "destiny", "akatsuki", "waverider", "dendrobium", "neozeong", "basejabber", "crossbone", "vsbr", "magnum", "sniper", "godfinger");
+        "saber", "hawk", "atomic", "mace", "satellite", "epyon", "heavyarms", "freedom", "hammer", "destiny", "akatsuki", "waverider", "dendrobium", "neozeong", "basejabber", "crossbone", "moonlight", "vsbr", "magnum", "sniper", "godfinger");
     static final List<String> OPTIONS = List.of("all");
 
     private FunnelGiftCatalog() {}

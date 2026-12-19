@@ -70,6 +70,7 @@ final class GundamFieldEquipment implements Listener {
         CROSSBONE("crossbone", "§fクロスボーンX1 ブランド・マーカー", "§eF: 正面ガード",
                 "§b左クリック: 左腕で殴る / 右クリック: 右腕で殴る",
                 "§dガード中に右クリック: 右腕で踏み込み突き"),
+        MOONLIGHT("moonlight", "§d∀ガンダム 月光蝶", "§eF: 月光蝶を展開 / 持ち替えで解除", "§b周囲に継続ダメージ / しゃがみで浮遊停止"),
         VSBR("vsbr", "§bF91 ヴェスバー", "§e左クリック: 左砲 / 右クリック: 右砲 / F: 同時射撃",
                 "§7射撃時に背中から脇下へ自動展開"),
         MAGNUM("magnum", "§dユニコーン ビーム・マグナム", "§e右クリック: 高出力ビームを単発射撃"),
@@ -117,7 +118,9 @@ final class GundamFieldEquipment implements Listener {
         long holdUntil;
         int pending;
 
+        Moonlight wings;
         void dispose() {
+            if (wings != null) wings.close();
             for (ItemDisplay gun : guns) if (gun != null) gun.remove();
         }
 
@@ -253,6 +256,17 @@ final class GundamFieldEquipment implements Listener {
     public void onSwap(PlayerSwapHandItemsEvent event) {
         Player player = event.getPlayer();
         Kind kind = held(player);
+        if (kind == Kind.MOONLIGHT && usable(player)) {
+            event.setCancelled(true);
+            State s = state(player,kind);
+            long now = Bukkit.getCurrentTick();
+            int delay = Math.clamp(plugin.getConfig().getInt("moonlight.cooldown-ticks",600),1,120000);
+            if (s.wings == null && cooldown(player,kind,now,delay)) {
+                s.wings = new Moonlight(plugin.getConfig(),now);
+                player.getWorld().playSound(player.getLocation(),Sound.BLOCK_BEACON_ACTIVATE,1f,1.35f);
+            }
+            return;
+        }
         if (kind == Kind.VSBR && usable(player)) {
             event.setCancelled(true);
             requestVsbr(player,3);
@@ -564,6 +578,10 @@ final class GundamFieldEquipment implements Listener {
             }
             if (kind == null) continue;
             State state = state(player, kind);
+            if (state.wings != null && !state.wings.tick(player,now,e -> shotTarget(player,e))) {
+                state.wings.close();
+                state.wings = null;
+            }
             if (kind == Kind.VSBR) updateVsbr(player,state,now);
             if (kind == Kind.SNIPER) updateAim(player, state);
             if (kind == Kind.GODFINGER) updateGrab(player, state, now);
