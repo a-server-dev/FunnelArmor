@@ -281,8 +281,8 @@ final class GundamFieldEquipment implements Listener {
                 if (s.mepe == null && left<=0) {
                     s.mepe = new Mepe(player,plugin.getConfig(),now);
                     times.put(kind,now+Math.clamp(plugin.getConfig().getInt("vsbr.mepe.cooldown-ticks",1200),1,120000));
-                    player.sendActionBar(Component.text("§eF91 最大稼働 / MEPE"));
-                } else if (left>0) player.sendActionBar(Component.text("§7MEPE 再使用まで "+((left+19)/20)+"秒"));
+                    player.sendMessage(Component.text("§eF91 最大稼働 / MEPE"));
+                } else if (left>0) player.sendActionBar(Component.text("§7MEPE 冷却中 あと "+((left+19)/20)+"秒"));
             } else requestVsbr(player,3);
             return;
         }
@@ -648,7 +648,7 @@ final class GundamFieldEquipment implements Listener {
             if (now-s.lastSwitch>=10) {
                 s.lastSwitch = now;
                 s.heavy = !s.heavy;
-                player.sendActionBar(Component.text(s.heavy ? "§6VSBR 低速・高威力" : "§bVSBR 高速・低威力"));
+                player.sendMessage(Component.text(s.heavy ? "§6VSBR 低速・高威力" : "§bVSBR 高速・低威力"));
             }
             return;
         }
