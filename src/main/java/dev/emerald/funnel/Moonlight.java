@@ -85,9 +85,20 @@ final class Moonlight {
             }
         }
         if (age%pulse==0 && damage>0 && radius>0) {
-            for (Entity entity:feet.getWorld().getNearbyEntities(feet,radius,radius,radius,target)) {
-                if (entity instanceof LivingEntity living && feet.distanceSquared(entity.getLocation())<=radius*radius
-                        && player.hasLineOfSight(entity)) living.damage(damage,player);
+            var world = feet.getWorld();
+            var area = new org.bukkit.util.BoundingBox(feet.getX()-radius,world.getMinHeight(),feet.getZ()-radius,
+                    feet.getX()+radius,feet.getY()+radius,feet.getZ()+radius);
+            for (Entity entity:world.getNearbyEntities(area,target)) {
+                if (!(entity instanceof LivingEntity living)) continue;
+                Location point = living.getLocation();
+                double dx = point.getX()-feet.getX(), dz = point.getZ()-feet.getZ();
+                if (dx*dx+dz*dz > radius*radius) continue;
+                double drop = feet.getY()-living.getEyeLocation().getY();
+                boolean reaches = drop>0
+                        ? world.rayTraceBlocks(new Location(world,point.getX(),feet.getY(),point.getZ()),new Vector(0,-1,0),
+                                drop,FluidCollisionMode.NEVER,false)==null
+                        : feet.distanceSquared(point)<=radius*radius && player.hasLineOfSight(entity);
+                if (reaches) living.damage(damage,player);
             }
         }
         return true;

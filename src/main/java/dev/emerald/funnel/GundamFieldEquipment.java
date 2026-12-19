@@ -60,7 +60,7 @@ final class GundamFieldEquipment implements Listener {
                 "§7自爆後はHP1 / 吐き気10秒 / 再搭乗不可60秒", "§7展開60秒 / 収納後10秒で再展開", "§7W/Sで前後進・A/Dで旋回 / Fで降車・格納"),
         NEO_ZEONG("neozeong", "§cネオ・ジオング", "§eF: 呼び出し / 格納",
                 "§b降下後に右クリック: 搭乗 / W・Sで前後進 / A・Dで旋回",
-                "§d右クリック: 腹部メガ粒子砲 / 左クリック: 両腕ビーム / しゃがみで降車"),
+                "§d搭乗中 F: 武装変更 / 右: 選択武装 / 左: 指先連射 / 空手でも操作可 / Shift: 降車"),
         DENDROBIUM("dendrobium", "§fガンダム試作3号機 デンドロビウム", "§eF: オーキス呼び出し / 格納",
                 "§b降下完了後に右クリック: 搭乗", "§d搭乗中の右クリック: メガ・ビーム砲 / 左クリック: ミサイル斉射",
                 "§7W/Sで前後進・A/Dで旋回 / しゃがみで降車", "§7展開60秒 / 収納後10秒で再展開"),
@@ -259,7 +259,7 @@ final class GundamFieldEquipment implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onSwap(PlayerSwapHandItemsEvent event) {
         Player player = event.getPlayer();
-        Kind kind = held(player);
+        Kind kind = drivingControl(player);
         if (kind == Kind.MOONLIGHT && usable(player)) {
             event.setCancelled(true);
             State s = state(player,kind);
@@ -293,7 +293,14 @@ final class GundamFieldEquipment implements Listener {
         if (now - state.lastInput < (kind.mount()!=null?mountTicks("common.input-debounce-ticks",5,0,1200):5)) return;
         state.lastInput = now;
         if (kind.mount() != null) {
-            mounts.toggle(player, kind.mount());
+            if (kind==Kind.NEO_ZEONG && mounts.driving(player,kind.mount())) {
+                String weapon = switch (mounts.neoWeapon(player,true)) {
+                    case 1 -> "肩部大型メガ粒子砲（拡散）";
+                    case 2 -> "ビームサーベル";
+                    default -> "腹部ハイメガ粒子砲";
+                };
+                player.sendMessage("§bネオ・ジオング §f"+weapon);
+            } else mounts.toggle(player, kind.mount());
         } else if (cooldown(player, kind, now, kind == Kind.AKATSUKI ? 100 : 75)) {
             state.guardUntil = now + (kind == Kind.AKATSUKI ? 32 : 46);
             player.getWorld().playSound(player.getLocation(), Sound.ITEM_SHIELD_BLOCK, .65f, 1.55f);
@@ -305,7 +312,7 @@ final class GundamFieldEquipment implements Listener {
         if (event.getHand() != EquipmentSlot.HAND || (event.getAction() != Action.RIGHT_CLICK_AIR
                 && event.getAction() != Action.RIGHT_CLICK_BLOCK)) return;
         Player player = event.getPlayer();
-        Kind kind = held(player);
+        Kind kind = drivingControl(player);
         if (!usable(player) || kind == null || kind == Kind.AKATSUKI) return;
         event.setCancelled(true);
         event.setUseInteractedBlock(Event.Result.DENY);
@@ -425,11 +432,13 @@ final class GundamFieldEquipment implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onMountedAttack(PlayerAnimationEvent event) {
         Player player = event.getPlayer();
-        Kind kind = held(player);
+        Kind kind = drivingControl(player);
         if (event.getAnimationType() != PlayerAnimationType.ARM_SWING || !usable(player)
                 || (kind != Kind.WAVERIDER && kind != Kind.DENDROBIUM && kind != Kind.NEO_ZEONG) || !mounts.driving(player, kind.mount())
                 || mounts.ramming(player)) return;
-        fireMountedSecondary(player, kind, Bukkit.getCurrentTick());
+        if (kind==Kind.NEO_ZEONG) {
+            if (mounts.fingerReady(player,Bukkit.getCurrentTick(),true)) fireFinger(player);
+        } else fireMountedSecondary(player, kind, Bukkit.getCurrentTick());
     }
 
     private double magnumNumber(String key, double fallback, double min, double max) {
@@ -447,8 +456,73 @@ final class GundamFieldEquipment implements Listener {
     private double mountDamage(String key,double fallback){
         return DamageSettings.read(plugin.getConfig(),"hover-mounts."+key,fallback);
     }
+    private Kind drivingControl(Player player) {
+        if (player.getInventory().getItemInMainHand().getType().isAir()
+                && mounts.driving(player,Kind.NEO_ZEONG.mount())) return Kind.NEO_ZEONG;
+        return held(player);
+    }
+
+    private void fireFinger(Player player) {
+        // Match the five gauntlet barrel centers in tools/arsenal.py.
+        var rng = java.util.concurrent.ThreadLocalRandom.current();
+        int index = rng.nextInt(5);
+        double dx = index<3 ? (index-1)*.95 : (index==3 ? -.52 : .52);
+        double x = 8+(rng.nextBoolean() ? 1 : -1)*(9.7+dx);
+        Location tip = mounts.weaponPort(player,x,5.45+(index<3 ? .53 : -.5),12.9);
+        ShotSound.RIFLE.play(tip,1.23f);
+        fireMountedShot(player,tip,mountNumber("neozeong.arm-range",42,1,256),
+                mountDamage("neozeong.arm-damage",3),Color.fromRGB(255,105,160),true,
+                mountNumber("neozeong.arm-hit-radius",.2,.01,8),RifleLight.Hue.ROSE,.22f);
+    }
+
+    private void shoulderSalvo(Player player) {
+        double range = mountNumber("neozeong.shoulder-range",54,1,256);
+        Vector aim = mountedAim(player,range);
+        Vector side = new Vector(1,0,0).rotateAroundY(-Math.toRadians(player.getLocation().getYaw()));
+        ShotSound.CANNON.play(player.getLocation(),1.12f);
+        for (int sign : new int[]{-1,1}) for (int i=0;i<2;i++) {
+            Location port = mounts.weaponPort(player,8+sign*(i==0?6:8.8),i==0?15.7:17.5,6.55);
+            Vector line = aim.clone().add(side.clone().multiply(sign*(i==0?.3:2.4)
+                    *mountNumber("neozeong.shoulder-spread",1,0,4))).subtract(port.toVector());
+            if (line.lengthSquared()>.01)
+                shoot(player,port,line.normalize(),range,mountDamage("neozeong.shoulder-damage",5),
+                        Color.YELLOW,true,.32,RifleLight.Hue.GOLD,.44f);
+        }
+    }
+
+    private void saberSweep(Player player) {
+        double reach = mountNumber("neozeong.saber-range",7,1,16);
+        Location origin = mounts.weaponPort(player,8,14,6);
+        Vector forward = player.getEyeLocation().getDirection();
+        Vector side = new Vector(1,0,0).rotateAroundY(-Math.toRadians(player.getLocation().getYaw()));
+        Set<UUID> struck = new HashSet<>();
+        ShotSound.CHARGE.play(origin,1.6f);
+        for (int sign : new int[]{-1,1}) {
+            Location hand = origin.clone().add(side.clone().multiply(sign*.65));
+            for (int i=0;i<=12;i++) {
+                double a = (i-2)*.13;
+                Vector dir = forward.clone().multiply(Math.cos(a)).add(side.clone().multiply(sign*Math.sin(a)));
+                var hit = hand.getWorld().rayTrace(hand,dir,reach,FluidCollisionMode.NEVER,true,.55,
+                        e -> shotTarget(player,e) && !struck.contains(e.getUniqueId()));
+                double length = hit==null ? reach : hand.toVector().distance(hit.getHitPosition());
+                if (i%2==0) RifleLight.streak(plugin,hand,dir.multiply(length),RifleLight.Hue.ROSE,.31f);
+                if (hit!=null && hit.getHitEntity() instanceof LivingEntity target && struck.add(target.getUniqueId()))
+                    target.damage(mountDamage("neozeong.saber-damage",8),player);
+            }
+        }
+    }
+
     private void fireMountedPrimary(Player player, Kind kind, long now) {
         if (kind == Kind.NEO_ZEONG) {
+            int mode = mounts.neoWeapon(player,false);
+            if (mode == 1) {
+                if (cooldown(player,kind,now,mountTicks("neozeong.shoulder-cooldown-ticks",36,1,120000))) shoulderSalvo(player);
+                return;
+            }
+            if (mode == 2) {
+                if (cooldown(player,kind,now,mountTicks("neozeong.saber-cooldown-ticks",24,1,120000))) saberSweep(player);
+                return;
+            }
             if (!cooldown(player, kind, now, mountTicks("neozeong.cannon-cooldown-ticks",60,1,120000))) return;
             Location muzzle = mounts.weaponPort(player,8,3.6,7.4);
             ShotSound.CANNON.play(muzzle,.68f);
@@ -473,18 +547,6 @@ final class GundamFieldEquipment implements Listener {
         if (mounts.ramming(player)) return;
         var secondary=secondaryCooldowns.computeIfAbsent(player.getUniqueId(),id->new EnumMap<>(Kind.class));
         if (secondary.getOrDefault(kind,0L)>now)return;
-        if (kind == Kind.NEO_ZEONG) {
-            int delay = mountTicks("neozeong.arm-cooldown-ticks",18,1,120000);
-            secondary.put(kind,now+delay);
-            showCooldown(player,kind,delay);
-            ShotSound.RIFLE.play(player.getLocation(),.85f);
-            for (double x : new double[]{-1.7,17.7})
-                fireMountedShot(player,mounts.weaponPort(player,x,5.45,12.9),
-                        mountNumber("neozeong.arm-range",42,1,256),mountDamage("neozeong.arm-damage",3),
-                        Color.fromRGB(255,105,160),true,mountNumber("neozeong.arm-hit-radius",.2,.01,8),
-                        RifleLight.Hue.ROSE,.25f);
-            return;
-        }
         boolean salvo = kind == Kind.DENDROBIUM;
         int ticks = salvo ? mountTicks("dendrobium.missile-cooldown-ticks",65,1,120000) : mountTicks("waverider.vulcan-cooldown-ticks",10,1,120000);
         secondary.put(kind,now+ticks);
@@ -504,7 +566,7 @@ final class GundamFieldEquipment implements Listener {
     public void onRearSeat(PlayerInteractEntityEvent event) {
         Player player = event.getPlayer();
         if (event.getHand() != EquipmentSlot.HAND || !usable(player)) return;
-        Kind controller = held(player);
+        Kind controller = drivingControl(player);
         if (controller == Kind.VSBR) {
             event.setCancelled(true);
             requestVsbr(player,2);
@@ -584,6 +646,7 @@ final class GundamFieldEquipment implements Listener {
                 continue;
             }
             mounts.tick(player);
+            if (mounts.fingerReady(player,now,false) && drivingControl(player)==Kind.NEO_ZEONG) fireFinger(player);
             Kind kind = held(player);
             if (kind == Kind.CROSSBONE) {
                 if (!brandOffhand.equipped(player)) brandOffhand.equip(player);

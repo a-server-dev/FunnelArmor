@@ -1040,9 +1040,9 @@ def neozeong():
     pose = dict(rotation=[12,165,0],scale=[.29]*3)
     (file.parent / (controller+".json")).write_text(json.dumps(dict(
         parent="funnel:item/"+name,textures=palette,display=dict(gui=pose,
-        firstperson_lefthand=dict(rotation=[0,180,0],scale=[.135]*3),
-        firstperson_righthand=dict(rotation=[0,180,0],scale=[.135]*3),
-        thirdperson_lefthand=pose,thirdperson_righthand=pose,ground=pose))))
+        firstperson_lefthand=dict(rotation=[0,180,0],scale=[0]*3),
+        firstperson_righthand=dict(rotation=[0,180,0],scale=[0]*3),
+        thirdperson_lefthand=dict(scale=[0]*3),thirdperson_righthand=dict(scale=[0]*3),ground=pose))))
     for key in (name,controller):
         (assets / "items" / (key+".json")).write_text(json.dumps(
             {"model":{"type":"minecraft:model","model":"funnel:item/"+key}})+"\n")

@@ -72,6 +72,8 @@ final class GroundHoverMounts {
         boolean ridden;
         Player pilot;
         int ramTicks;
+        int weapon;
+        long nextFinger, burstEnd;
         Location safeGround;
         Vector drift = new Vector();
         double turnRate;
@@ -136,7 +138,7 @@ final class GroundHoverMounts {
 
         ground.setYaw(origin.getYaw());
         ground.setPitch(0);
-        ArmorStand seat = spawnSeat(ground.clone().add(0, number(kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".seat-height",kind.seatHeight,0,4), 0));
+        ArmorStand seat = spawnSeat(ground.clone().add(0, seatHeight(kind), 0));
         ArmorStand rear = null;
         Interaction rearBoarding = null;
         ItemDisplay hull = null;
@@ -240,12 +242,41 @@ final class GroundHoverMounts {
         return ride != null && ride.kind == kind && ride.ridden && ride.seat.equals(player.getVehicle());
     }
 
+    private double seatHeight(Kind kind) {
+        if (kind == Kind.NEO_ZEONG) {
+            // Eye at local y=15.5. Account for the passenger attachment and seated eye.
+            return number("neozeong.hover-height",kind.hoverHeight,0,8)
+                    + 7.5/16*number("neozeong.model-height-scale",kind.heightScale,.1,8)
+                    - 1.65 + number("neozeong.head-offset",0,-2,2);
+        }
+        return number(kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".seat-height",kind.seatHeight,0,4);
+    }
+
+    private Location boardingPoint(Ride ride) {
+        return ride.kind==Kind.NEO_ZEONG ? ride.safeGround : ride.seat.getLocation();
+    }
+
+    int neoWeapon(Player player, boolean cycle) {
+        Ride ride = rides.get(player.getUniqueId());
+        if (cycle) ride.weapon = (ride.weapon+1)%3;
+        return ride.weapon;
+    }
+
+    boolean fingerReady(Player player, long now, boolean trigger) {
+        if (!driving(player,Kind.NEO_ZEONG)) return false;
+        Ride ride = rides.get(player.getUniqueId());
+        if (trigger) ride.burstEnd = now + integer("neozeong.burst-ticks",9,1,40);
+        if (now>=ride.burstEnd || now<ride.nextFinger) return false;
+        ride.nextFinger = now + integer("neozeong.finger-interval-ticks",3,1,40);
+        return true;
+    }
+
     void board(Player player, Kind kind) {
         Ride ride = rides.get(player.getUniqueId());
         if (ride == null || ride.kind != kind || ride.ridden || player.isInsideVehicle() || !ride.seat.isValid()
                 || Bukkit.getCurrentTick() - ride.summoned < integer("common.descent-ticks",20,1,120000)
                 || player.getWorld() != ride.seat.getWorld()
-                || player.getLocation().distanceSquared(ride.seat.getLocation()) > Math.pow(number("common.boarding-reach",5.5,0.1,256),2)
+                || player.getLocation().distanceSquared(boardingPoint(ride)) > Math.pow(number("common.boarding-reach",5.5,0.1,256),2)
                 || !player.hasLineOfSight(ride.seat) || !clearance(ride.seat.getLocation())) return;
         if (boardingLocked(player, kind)) return;
         ride.ridden = ride.seat.addPassenger(player);
@@ -292,7 +323,7 @@ final class GroundHoverMounts {
 
     boolean reservesSneak(Player player, Entity vehicle) {
         Ride ride = rides.get(player.getUniqueId());
-        return ride != null && ride.kind == Kind.WAVERIDER && ride.ridden && ride.seat.equals(vehicle);
+        return ride != null && (ride.kind == Kind.WAVERIDER || ride.kind == Kind.NEO_ZEONG) && ride.ridden && ride.seat.equals(vehicle);
     }
 
     boolean ramming(Player player) {
@@ -382,12 +413,12 @@ final class GroundHoverMounts {
                 || (ride.rear != null && (!ride.rear.isValid() || !ride.rearBoarding.isValid()))
                 || player.getWorld() != ride.seat.getWorld()
                 || (ride.ridden && !ride.seat.equals(player.getVehicle()))
-                || player.getLocation().distanceSquared(ride.seat.getLocation()) >= Math.pow(number("common.storage-distance",10,0.1,256),2)
+                || player.getLocation().distanceSquared(ride.ridden ? ride.seat.getLocation() : boardingPoint(ride)) >= Math.pow(number("common.storage-distance",10,0.1,256),2)
                 || (deploymentTicks(ride.kind)>0 && age>=deploymentTicks(ride.kind))) {
             clear(owner);
             return;
         }
-        Location center = ride.seat.getLocation().subtract(0, number(ride.kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".seat-height",ride.kind.seatHeight,0,4), 0);
+        Location center = ride.seat.getLocation().subtract(0, seatHeight(ride.kind), 0);
         if (ride.ridden) {
             if (ride.pilot != null) refreshLocalConcealment(player);
             if (ride.ramTicks > 0) {
@@ -453,7 +484,7 @@ final class GroundHoverMounts {
 
     @SuppressWarnings("removal")
     private boolean moveSeat(Ride ride, Location ground) {
-        Location destination = ground.clone().add(0, number(ride.kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".seat-height",ride.kind.seatHeight,0,4), 0);
+        Location destination = ground.clone().add(0, seatHeight(ride.kind), 0);
         if (!pilotSpace(ride.kind, ground) || !destination.isChunkLoaded() || ride.seat.collidesAt(destination)) return false;
         Location rear = ride.rear == null ? null : rearPosition(ground, ground.getYaw());
         if (rear != null && (!clearance(rear) || ride.rear.collidesAt(rear))) return false;
@@ -550,7 +581,7 @@ final class GroundHoverMounts {
 
     private boolean pilotSpace(Kind kind, Location ground) {
         if (kind != Kind.NEO_ZEONG) return true;
-        double seat = number("neozeong.seat-height",kind.seatHeight,0,4);
+        double seat = seatHeight(kind);
         return ground.getY()+number("neozeong.hover-height",kind.hoverHeight,0,8)
                 +1.5*number("neozeong.model-height-scale",kind.heightScale,.1,8) < ground.getWorld().getMaxHeight()
                 && clearance(ground.clone().add(0,seat,0));
@@ -620,6 +651,15 @@ final class GroundHoverMounts {
             startCooldown(ownerPlayer, ride.kind, (long)(storageSeconds(ride.kind)*1000));
         reveal(ride.pilot);
         ride.seat.eject();
+        if (ride.kind==Kind.NEO_ZEONG && ride.ridden && ownerPlayer!=null && !ownerPlayer.isDead()
+                && ownerPlayer.getWorld()==ride.safeGround.getWorld()
+                && ownerPlayer.getLocation().distanceSquared(ride.seat.getLocation())<9
+                && clearance(ride.safeGround)) {
+            Location exit = ride.safeGround.clone();
+            exit.setDirection(ownerPlayer.getLocation().getDirection());
+            ownerPlayer.teleport(exit);
+            ownerPlayer.setFallDistance(0);
+        }
         try {
             if (ride.ramTicks > 0) detonateRam(ride);
         } finally {
