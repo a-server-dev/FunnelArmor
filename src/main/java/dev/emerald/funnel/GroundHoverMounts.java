@@ -73,6 +73,7 @@ final class GroundHoverMounts {
         Player pilot;
         int ramTicks;
         int weapon;
+        long fieldUntil, nextFlash;
         long nextFinger, burstEnd;
         Location safeGround;
         Vector drift = new Vector();
@@ -262,6 +263,42 @@ final class GroundHoverMounts {
         return ride.weapon;
     }
 
+    void startField(Player player, long until) {
+        Ride ride = rides.get(player.getUniqueId());
+        ride.fieldUntil = until;
+        player.getWorld().playSound(player.getLocation(),Sound.BLOCK_BEACON_ACTIVATE,1f,1.6f);
+        fieldPulse(ride, true);
+    }
+
+    boolean absorbBeam(Player player) {
+        if (!driving(player,Kind.NEO_ZEONG)) return false;
+        Ride ride = rides.get(player.getUniqueId());
+        long now = Bukkit.getCurrentTick();
+        if (now>=ride.fieldUntil) return false;
+        if (now>=ride.nextFlash) {
+            ride.nextFlash = now+4;
+            fieldPulse(ride,true);
+            player.getWorld().playSound(player.getLocation(),Sound.ITEM_SHIELD_BLOCK,.7f,1.9f);
+        }
+        return true;
+    }
+
+    private void fieldPulse(Ride ride, boolean flash) {
+        var tint = new Particle.DustTransition(org.bukkit.Color.fromRGB(72,221,255),
+                org.bukkit.Color.WHITE,flash ? 1.6f : .95f);
+        for (int side : new int[]{-1,1}) {
+            Location lens = hullPoint(ride,8+side*4.46,9.05,6.86);
+            lens.getWorld().spawnParticle(Particle.DUST_COLOR_TRANSITION,lens,flash?12:2,.13,.13,.13,0,tint);
+        }
+        int count = flash ? 40 : 12;
+        double phase = Bukkit.getCurrentTick()*.13;
+        for (int i=0;i<count;i++) {
+            double a = 2*Math.PI*i/count+phase;
+            Location edge = hullPoint(ride,8+14*Math.cos(a),10+4*Math.sin(phase+2*a),1+14*Math.sin(a));
+            edge.getWorld().spawnParticle(Particle.DUST_COLOR_TRANSITION,edge,1,0,0,0,0,tint);
+        }
+    }
+
     boolean fingerReady(Player player, long now, boolean trigger) {
         if (!driving(player,Kind.NEO_ZEONG)) return false;
         Ride ride = rides.get(player.getUniqueId());
@@ -421,6 +458,12 @@ final class GroundHoverMounts {
         Location center = ride.seat.getLocation().subtract(0, seatHeight(ride.kind), 0);
         if (ride.ridden) {
             if (ride.pilot != null) refreshLocalConcealment(player);
+            if (ride.fieldUntil>0) {
+                if (Bukkit.getCurrentTick()>=ride.fieldUntil) {
+                    ride.fieldUntil = 0;
+                    player.getWorld().playSound(player.getLocation(),Sound.BLOCK_BEACON_DEACTIVATE,.7f,1.5f);
+                } else if (age%4==0) fieldPulse(ride,false);
+            }
             if (ride.ramTicks > 0) {
                 if (advanceRam(player, ride, center)) clear(owner);
                 return;

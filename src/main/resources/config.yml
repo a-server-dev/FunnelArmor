@@ -618,9 +618,9 @@ hover-mounts:
     shoulder-damage: 5
     shoulder-spread: 1
     shoulder-cooldown-ticks: 36
-    saber-range: 7
-    saber-damage: 8
-    saber-cooldown-ticks: 24
+    # 腰部Iフィールド。発動時から冷却、主砲とは独立
+    field-duration-ticks: 100
+    field-cooldown-ticks: 400
     arm-range: 42
     arm-damage: 3
     arm-hit-radius: 0.2

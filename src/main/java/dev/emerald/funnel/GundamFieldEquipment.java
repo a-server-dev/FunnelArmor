@@ -60,7 +60,7 @@ final class GundamFieldEquipment implements Listener {
                 "§7自爆後はHP1 / 吐き気10秒 / 再搭乗不可60秒", "§7展開60秒 / 収納後10秒で再展開", "§7W/Sで前後進・A/Dで旋回 / Fで降車・格納"),
         NEO_ZEONG("neozeong", "§cネオ・ジオング", "§eF: 呼び出し / 格納",
                 "§b降下後に右クリック: 搭乗 / W・Sで前後進 / A・Dで旋回",
-                "§d搭乗中 F: 武装変更 / 右: 選択武装 / 左: 指先連射 / 空手でも操作可 / Shift: 降車"),
+                "§d搭乗中 F: 主砲・肩部砲・Iフィールド切替 / 右: 選択武装 / 左: 指先連射 / 空手でも操作可 / Shift: 降車"),
         DENDROBIUM("dendrobium", "§fガンダム試作3号機 デンドロビウム", "§eF: オーキス呼び出し / 格納",
                 "§b降下完了後に右クリック: 搭乗", "§d搭乗中の右クリック: メガ・ビーム砲 / 左クリック: ミサイル斉射",
                 "§7W/Sで前後進・A/Dで旋回 / しゃがみで降車", "§7展開60秒 / 収納後10秒で再展開"),
@@ -296,7 +296,7 @@ final class GundamFieldEquipment implements Listener {
             if (kind==Kind.NEO_ZEONG && mounts.driving(player,kind.mount())) {
                 String weapon = switch (mounts.neoWeapon(player,true)) {
                     case 1 -> "肩部大型メガ粒子砲（拡散）";
-                    case 2 -> "ビームサーベル";
+                    case 2 -> "腰部Iフィールドジェネレーター";
                     default -> "腹部ハイメガ粒子砲";
                 };
                 player.sendMessage("§bネオ・ジオング §f"+weapon);
@@ -490,26 +490,17 @@ final class GundamFieldEquipment implements Listener {
         }
     }
 
-    private void saberSweep(Player player) {
-        double reach = mountNumber("neozeong.saber-range",7,1,16);
-        Location origin = mounts.weaponPort(player,8,14,6);
-        Vector forward = player.getEyeLocation().getDirection();
-        Vector side = new Vector(1,0,0).rotateAroundY(-Math.toRadians(player.getLocation().getYaw()));
-        Set<UUID> struck = new HashSet<>();
-        ShotSound.CHARGE.play(origin,1.6f);
-        for (int sign : new int[]{-1,1}) {
-            Location hand = origin.clone().add(side.clone().multiply(sign*.65));
-            for (int i=0;i<=12;i++) {
-                double a = (i-2)*.13;
-                Vector dir = forward.clone().multiply(Math.cos(a)).add(side.clone().multiply(sign*Math.sin(a)));
-                var hit = hand.getWorld().rayTrace(hand,dir,reach,FluidCollisionMode.NEVER,true,.55,
-                        e -> shotTarget(player,e) && !struck.contains(e.getUniqueId()));
-                double length = hit==null ? reach : hand.toVector().distance(hit.getHitPosition());
-                if (i%2==0) RifleLight.streak(plugin,hand,dir.multiply(length),RifleLight.Hue.ROSE,.31f);
-                if (hit!=null && hit.getHitEntity() instanceof LivingEntity target && struck.add(target.getUniqueId()))
-                    target.damage(mountDamage("neozeong.saber-damage",8),player);
-            }
+    private void activateField(Player player, long now) {
+        var times = secondaryCooldowns.computeIfAbsent(player.getUniqueId(),id -> new EnumMap<>(Kind.class));
+        long left = times.getOrDefault(Kind.NEO_ZEONG,0L)-now;
+        if (left>0) {
+            player.sendActionBar(Component.text("§bIフィールド 冷却中 あと "+((left+19)/20)+"秒"));
+            return;
         }
+        int duration = mountTicks("neozeong.field-duration-ticks",100,1,120000);
+        int delay = mountTicks("neozeong.field-cooldown-ticks",400,1,120000);
+        times.put(Kind.NEO_ZEONG,now+Math.max(duration,delay));
+        mounts.startField(player,now+duration);
     }
 
     private void fireMountedPrimary(Player player, Kind kind, long now) {
@@ -520,7 +511,7 @@ final class GundamFieldEquipment implements Listener {
                 return;
             }
             if (mode == 2) {
-                if (cooldown(player,kind,now,mountTicks("neozeong.saber-cooldown-ticks",24,1,120000))) saberSweep(player);
+                activateField(player,now);
                 return;
             }
             if (!cooldown(player, kind, now, mountTicks("neozeong.cannon-cooldown-ticks",60,1,120000))) return;
@@ -596,6 +587,10 @@ final class GundamFieldEquipment implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onGuard(EntityDamageByEntityEvent event) {
         if (!(event.getEntity() instanceof Player player)) return;
+        if (BeamDamage.matches(event) && mounts.absorbBeam(player)) {
+            event.setCancelled(true);
+            return;
+        }
         State state = states.get(player.getUniqueId());
         if (state == null || state.kind != held(player) || state.guardUntil <= Bukkit.getCurrentTick()) return;
         Entity source = event.getDamager();
@@ -816,7 +811,7 @@ final class GundamFieldEquipment implements Listener {
                 if (hit!=null || travelled>=range) cancel();
                 if (hit!=null) {
                     RifleLight.burst(plugin,eye,axis,next,hue,.3f);
-                    if (hit.getHitEntity() instanceof LivingEntity target) target.damage(damage,player);
+                    if (hit.getHitEntity() instanceof LivingEntity target) BeamDamage.hit(target,damage,player);
                 }
             }
         }.runTaskTimer(plugin,1,1);
