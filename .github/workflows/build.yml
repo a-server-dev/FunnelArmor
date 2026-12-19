@@ -2,7 +2,7 @@ name: Build and publish resource pack
 
 on:
   push:
-    branches: [main]
+    branches: [main, release/arsenal]
   pull_request:
   workflow_dispatch:
 
@@ -40,8 +40,7 @@ jobs:
           test -s "$zip"
           unzip -t "$zip" > /dev/null
           sha1sum "$zip"
-      # Main publication jobs consume named archives. Manual preview builds
-      # deliver each file directly, with its original filename.
+      # The direct publisher needs a named archive even on manual arsenal builds.
       - name: Upload plugin JAR
         if: success()
         uses: actions/upload-artifact@v7
@@ -54,7 +53,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v7
         with:
-          archive: ${{ github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' }}
+          archive: ${{ github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release/arsenal' }}
           name: FunnelArmor-resourcepack
           path: build/generated/funnel-pack/funnel-pack.zip
           if-no-files-found: error
@@ -138,7 +137,7 @@ jobs:
 
   publish-direct:
     needs: build
-    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.event.repository.private == false }}
+    if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release/arsenal') && github.event.repository.private == false }}
     runs-on: ubuntu-latest
     concurrency:
       group: funnelarmor-pack-assets
