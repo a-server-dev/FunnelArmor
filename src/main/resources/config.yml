@@ -681,6 +681,18 @@ beam-magnum:
   beam-width: 0.56
 
 vsbr:
+  # 弾速はブロック毎tick。高速時の威力は既存のdamageとtwin-damage。
+  fast-speed: 5.0
+  heavy-speed: 1.6
+  heavy-damage: 9
+  heavy-twin-damage: 18
+  mepe:
+    duration-ticks: 200
+    cooldown-ticks: 1200
+    speed-bonus: 0.65
+    reload-factor: 0.5
+    interval-ticks: 4
+    echo-ticks: 14
   deploy-ticks: 9
   hold-ticks: 45
   cooldown-ticks: 16

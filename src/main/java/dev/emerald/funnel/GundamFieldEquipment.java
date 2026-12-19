@@ -72,7 +72,7 @@ final class GundamFieldEquipment implements Listener {
                 "§dガード中に右クリック: 右腕で踏み込み突き"),
         MOONLIGHT("moonlight", "§d∀ガンダム 月光蝶", "§eF: 月光蝶を展開 / 持ち替えで解除", "§b周囲に継続ダメージ / しゃがみで浮遊停止"),
         VSBR("vsbr", "§bF91 ヴェスバー", "§e左クリック: 左砲 / 右クリック: 右砲 / F: 同時射撃",
-                "§7射撃時に背中から脇下へ自動展開"),
+                "§7Shift＋右: 弾速切替 / Shift＋F: 最大稼働"),
         MAGNUM("magnum", "§dユニコーン ビーム・マグナム", "§e右クリック: 高出力ビームを単発射撃"),
         SNIPER("sniper", "§aデュナメス GNスナイパーライフル", "§eしゃがんで照準を維持: 狙撃姿勢",
                 "§b右クリック: 射撃 / 照準安定時は威力強化"),
@@ -118,8 +118,12 @@ final class GundamFieldEquipment implements Listener {
         long holdUntil;
         int pending;
 
+        Mepe mepe;
+        boolean heavy, queuedHeavy;
+        long lastSwitch = -30;
         Moonlight wings;
         void dispose() {
+            if (mepe != null) mepe.close();
             if (wings != null) wings.close();
             for (ItemDisplay gun : guns) if (gun != null) gun.remove();
         }
@@ -207,7 +211,7 @@ final class GundamFieldEquipment implements Listener {
         Kind kind = Kind.find(meta.getPersistentDataContainer().get(itemKey, PersistentDataType.STRING));
         if (kind == null) return null;
         var cooldown = meta.getUseCooldown();
-        boolean oldMountControls = kind.mount() != null && (meta.lore() == null
+        boolean oldMountControls = (kind.mount() != null || kind == Kind.VSBR) && (meta.lore() == null
                 || !meta.lore().contains(Component.text(kind.controls[kind.controls.length - 1])));
         if (oldMountControls || !controllerCooldownGroup(kind).equals(cooldown.getCooldownGroup())
                 || cooldown.getCooldownSeconds() != .05f) {
@@ -269,7 +273,17 @@ final class GundamFieldEquipment implements Listener {
         }
         if (kind == Kind.VSBR && usable(player)) {
             event.setCancelled(true);
-            requestVsbr(player,3);
+            if (player.isSneaking()) {
+                State s = state(player,kind);
+                var times = secondaryCooldowns.computeIfAbsent(player.getUniqueId(),id -> new EnumMap<>(Kind.class));
+                long now = Bukkit.getCurrentTick();
+                long left = times.getOrDefault(kind,0L)-now;
+                if (s.mepe == null && left<=0) {
+                    s.mepe = new Mepe(player,plugin.getConfig(),now);
+                    times.put(kind,now+Math.clamp(plugin.getConfig().getInt("vsbr.mepe.cooldown-ticks",1200),1,120000));
+                    player.sendActionBar(Component.text("§eF91 最大稼働 / MEPE"));
+                } else if (left>0) player.sendActionBar(Component.text("§7MEPE 再使用まで "+((left+19)/20)+"秒"));
+            } else requestVsbr(player,3);
             return;
         }
         if (!usable(player) || (kind != Kind.AKATSUKI && kind != Kind.CROSSBONE && (kind == null || kind.mount() == null))) return;
@@ -629,9 +643,20 @@ final class GundamFieldEquipment implements Listener {
 
     private void requestVsbr(Player player, int mask) {
         State s = state(player, Kind.VSBR);
+        if (mask==2 && player.isSneaking()) {
+            long now = Bukkit.getCurrentTick();
+            if (now-s.lastSwitch>=10) {
+                s.lastSwitch = now;
+                s.heavy = !s.heavy;
+                player.sendActionBar(Component.text(s.heavy ? "§6VSBR 低速・高威力" : "§bVSBR 高速・低威力"));
+            }
+            return;
+        }
         if (s.pending != 0) return;
         int delay = mask == 3 ? plugin.getConfig().getInt("vsbr.twin-cooldown-ticks",36)
                 : plugin.getConfig().getInt("vsbr.cooldown-ticks",16);
+        if (s.mepe!=null) delay = (int)Math.round(delay*s.mepe.reload);
+        s.queuedHeavy = s.heavy;
         if (cooldown(player,Kind.VSBR,Bukkit.getCurrentTick(),Math.clamp(delay,1,12000)))
             s.pending = mask;
     }
@@ -646,7 +671,13 @@ final class GundamFieldEquipment implements Listener {
     private void updateVsbr(Player player, State s, long now) {
         var cfg = plugin.getConfig();
         double step = 1.0 / Math.clamp(cfg.getInt("vsbr.deploy-ticks",9),1,80);
-        s.extension = Math.clamp(s.extension + (s.pending != 0 || now < s.holdUntil ? step : -step),0,1);
+        if (s.mepe!=null) {
+            if (now>=s.mepe.end) {
+                s.mepe.close();
+                s.mepe = null;
+            } else s.mepe.tick(now);
+        }
+        s.extension = Math.clamp(s.extension + (s.mepe!=null || s.pending != 0 || now < s.holdUntil ? step : -step),0,1);
         double t = s.extension*s.extension*(3-2*s.extension);
         boolean fire = s.pending != 0 && t >= .999999;
         Location eye = player.getEyeLocation();
@@ -654,9 +685,7 @@ final class GundamFieldEquipment implements Listener {
         Vector front = new Vector(-Math.sin(yaw),0,Math.cos(yaw));
         Vector right = new Vector(-front.getZ(),0,front.getX());
         double range = Math.clamp(cfg.getDouble("vsbr.range",52),1,256);
-        var hit = fire ? trace(player,range,Math.clamp(cfg.getDouble("vsbr.hit-radius",.2),.01,2),
-                entity -> shotTarget(player,entity)) : null;
-        Vector aim = hit == null ? eye.toVector().add(eye.getDirection().multiply(range)) : hit.getHitPosition();
+        Location[] ports = fire ? new Location[2] : null;
         for (int i=0; i<2; i++) {
             // Pivot outboard first, then sweep the barrels down and forward under the arms.
             double arc = Math.sin(Math.PI*t);
@@ -678,22 +707,56 @@ final class GundamFieldEquipment implements Listener {
             } else s.guns[i].teleport(pivot);
             if (fire && (s.pending & (1<<i)) != 0) {
                 Location muzzle = pivot.clone().add(pivot.getDirection().multiply(1.4));
-                if (eye.distanceSquared(muzzle) > eye.toVector().distanceSquared(aim)
-                        || eye.getWorld().rayTraceBlocks(eye,muzzle.toVector().subtract(eye.toVector()).normalize(),
-                        eye.distance(muzzle),FluidCollisionMode.NEVER,true) != null) muzzle = pivot;
-                Vector beam = aim.clone().subtract(muzzle.toVector());
-                if (beam.lengthSquared() > .001)
-                    RifleLight.draw(plugin,muzzle,beam,beam.length(),RifleLight.Hue.MINT,.29f,hit!=null);
+                ports[i] = eye.getWorld().rayTraceBlocks(eye,muzzle.toVector().subtract(eye.toVector()).normalize(),
+                        eye.distance(muzzle),FluidCollisionMode.NEVER,true) == null ? muzzle : eye;
             }
         }
         if (!fire) return;
         boolean twin = s.pending == 3;
         s.pending = 0;
         s.holdUntil = now + Math.clamp(cfg.getInt("vsbr.hold-ticks",45),0,12000);
-        ShotSound.CANNON.play(eye,twin ? .94f : 1.24f);
-        // One combined hit avoids vanilla damage immunity swallowing the second beam.
-        if (hit != null && hit.getHitEntity() instanceof LivingEntity target)
-            target.damage(DamageSettings.read(cfg,twin ? "vsbr.twin-damage" : "vsbr.damage",twin ? 10 : 5),player);
+        ShotSound.CANNON.play(eye,s.queuedHeavy ? .8f : 1.24f);
+        launchVsbr(player,eye,ports,range,s.queuedHeavy,twin);
+    }
+
+    // Each tick tests only the newly travelled part of the sight line.
+    // Both emitters share a hit so vanilla immunity cannot cancel half a salvo.
+    private void launchVsbr(Player player, Location eye, Location[] ports, double range,
+                            boolean heavy, boolean twin) {
+        var cfg = plugin.getConfig();
+        double speed = Math.clamp(cfg.getDouble(heavy ? "vsbr.heavy-speed" : "vsbr.fast-speed",
+                heavy ? 1.6 : 5),.5,32);
+        String key = "vsbr." + (heavy ? "heavy-" : "") + (twin ? "twin-" : "") + "damage";
+        double damage = DamageSettings.read(cfg,key,(heavy ? 9 : 5)*(twin ? 2 : 1));
+        double radius = Math.clamp(cfg.getDouble("vsbr.hit-radius",.2),.01,2);
+        Vector axis = eye.getDirection();
+        var hue = heavy ? RifleLight.Hue.GOLD : RifleLight.Hue.MINT;
+        new org.bukkit.scheduler.BukkitRunnable() {
+            double travelled;
+            public void run() {
+                if (!usable(player) || player.getWorld()!=eye.getWorld()) { cancel(); return; }
+                Location start = eye.clone().add(axis.clone().multiply(travelled));
+                double step = Math.min(speed,range-travelled);
+                if (!start.isChunkLoaded()) { cancel(); return; }
+                var hit = start.getWorld().rayTrace(start,axis,step,FluidCollisionMode.NEVER,true,radius,
+                        entity -> shotTarget(player,entity));
+                double next = travelled + (hit==null ? step : start.toVector().distance(hit.getHitPosition()));
+                for (Location port : ports) {
+                    if (port == null) continue;
+                    Vector offset = port.toVector().subtract(eye.toVector());
+                    Vector from = start.toVector().add(offset.clone().multiply(Math.max(0,1-travelled/12)));
+                    Vector to = eye.toVector().add(axis.clone().multiply(next))
+                            .add(offset.multiply(hit==null ? Math.max(0,1-next/12) : 0));
+                    RifleLight.streak(plugin,from.toLocation(eye.getWorld()),to.subtract(from),hue,heavy ? .44f : .22f);
+                }
+                travelled = next;
+                if (hit!=null || travelled>=range) cancel();
+                if (hit!=null) {
+                    RifleLight.burst(plugin,eye,axis,next,hue,.3f);
+                    if (hit.getHitEntity() instanceof LivingEntity target) target.damage(damage,player);
+                }
+            }
+        }.runTaskTimer(plugin,1,1);
     }
 
     private void updateAim(Player player, State state) {

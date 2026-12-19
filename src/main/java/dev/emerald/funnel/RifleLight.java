@@ -116,6 +116,12 @@ final class RifleLight {
         if (impact) burst(plugin, origin, axis, length, hue, width);
     }
 
+    static void streak(JavaPlugin plugin, Location start, Vector delta, Hue hue, float width) {
+        double length = delta.length();
+        if (length < .001) return;
+        expire(plugin,spawn(start,hue.model("beam"),false,segment(delta.normalize(),length,width*4)),3);
+    }
+
     static void burst(JavaPlugin plugin, Location origin, Vector axis, double length, Hue hue, float width) {
         Location tip = origin.clone().add(axis.clone().multiply(Math.max(0,length-.06)));
         float size = Math.min(1.6f, width*5);
