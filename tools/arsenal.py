@@ -852,8 +852,8 @@ def neozeong():
     # Burgundy shadows, oxblood lacquer, titanium and ceramic trim.
     paint = Image.new("RGB", (64,64))
     for i,hexcode in enumerate(("151421","343242","555665","898896",
-            "b6b6bd","fff6ee","551729","7c2030","982536","ad303d",
-            "c5434b","e9786f","da8b21","ffcb44","fff2ab","72ffbf")):
+            "b6b6bd","fff6ee","641828","932331","bb3241","d7464c",
+            "ed6260","ff9785","da8b21","ffcb44","fff2ab","72ffbf")):
         x,y=i%4*16,i//4*16
         paint.paste("#"+hexcode,(x,y,x+16,y+16))
     paint.save(assets/"textures/item/neozeong_palette.png")
@@ -889,15 +889,15 @@ def neozeong():
         for y,r,c in ((1.8,1.6,1),(.3,1.76,2),(-.12,1.82,0)):
             tube(x,y,-1,r,1.8 if y>0 else .42,c,"Verniers","y")
     # Tangent segments, backed by a darker rim. Keep the crown below y=32.
-    for i in range(16):
-        a = i*pi/8
-        rot = ((i+2)%4-2)*22.5
+    for i in range(48):
+        a = i*pi/24
+        rot = ((i+6)%12-6)*7.5
         for r,w,z,c in ((18.92,1.05,-7,12),(18.85,.66,-6.93,13),(18.68,.19,-6.84,14)):
-            dims = (w, .4*r+.16)
-            if ((i+2)//4)%2:
+            dims = (w, .1311*r+.09)
+            if ((i+6)//12)%2:
                 dims = dims[::-1]
             box(8+r*cos(a),12+r*sin(a),z,*dims,.45,c,"Shard","z",rot,True)
-        if i%2==0:
+        if i%6==0:
             box(8+18.86*cos(a),12+18.86*sin(a),-6.68,.81,.81,.27,14,"Shard","z",45,True)
 
     # Recessed collar, Sinanju helm and layered chest escutcheon.
@@ -920,6 +920,16 @@ def neozeong():
     for s in sides:
         def p(x,y,z,w,h,d,c,a=0):
             box(8+s*x,y,z,w,h,d,c,"Carapace","z",s*a)
+        # Cheek guards, collar and overlapping breastplates
+        p(.72,15.28,6.35,.29,.73,.28,9,-14)
+        p(.71,16.07,6.23,.1,1.28,.12,10,-38)
+        p(1.36,14.55,6.13,.71,.85,.42,8,32)
+        p(2.71,12.48,6.27,3.19,1.73,.39,6,24)
+        p(2.74,12.71,6.55,3.13,1.44,.36,9,24)
+        p(2.69,13.36,6.76,2.98,.12,.12,10,24)
+        p(2.15,11.35,6.18,1.73,.81,.36,7,24)
+        for j in range(3):
+            p(1.75,10.52-j*.34,5.68,1.03,.17,.19,3,18)
         p(.44,15.81,6.36,.78,.17,.16,9,22.5)
         p(.55,15.13,6.32,.28,.62,.27,8,-22.5)
         p(.8,15.49,5.7,.23,.73,.57,7)
@@ -954,15 +964,21 @@ def neozeong():
         p(2.29,13.38,-6.59,2.31,2.37,.22,0)
         p(2.29,13.38,-6.77,1.42,1.65,.28,1)
         # Raked shoulder shells taper outward to blade antennae.
-        for i in range(14):
-            t=i/13
-            x=1.6+8.6*t
-            y=13.55+3.1*t
-            h=2.4+2.2*sin(pi*t)**.65
-            d=4+3.1*sin(pi*t)**.65
-            p(x,y,1.9,.68,h,d,8 if i!=8 else 7)
-            p(x,y+.25,2.25,.68,h*.65,d+.14,9)
-            p(x,y+h*.46,2,.68,.29,d*.72,10)
+        # Swept shoulder shells with a separate raised brow
+        for y,z,w,h,d,c,angle in (
+            (14.85,1.7,9,3.85,5.3,7,20),
+            (15.48,2,7.9,3.79,5.7,8,18),
+            (15.97,2,6.6,3.51,5.22,9,16),
+            (15.09,4.78,7.74,2.36,.61,6,21),
+            (15.41,5.02,7.76,1.92,.49,9,21),
+            (16.49,4.88,6.7,.33,.57,10,19),
+            (16.99,4.56,4.93,.52,.58,9,16)):
+            p(6.19,y,z,w,h,d,c,angle)
+        p(6.35,17.25,3.37,5.17,1.14,2.34,9,12)
+        p(6.61,17.79,3.23,3.81,.51,1.85,10,9)
+        p(5.37,13.28,5,3.63,1.44,.52,8,20)
+        p(5.3,12.59,5.18,3.22,.16,.21,7,20)
+        p(8.28,15.88,5.32,1.61,.12,.13,7,21)
         for x,y in ((6,15.7),(8.8,17.5)):
             roundel(8+s*x,y,5.1,.8,1.9,6)
             roundel(8+s*x,y,6.1,.62,.32,3)
@@ -990,6 +1006,11 @@ def neozeong():
         p(7.7,11,2,3.25,5.8,3.4,1,22.5)
         for j in range(4):
             p(7.55+j*.32,11.9-j*.77,3.9,2.6,.64,.7,2,22.5)
+        for offset in (-1,1):
+            p(8.02+offset,10.58,4.48,.39,3.5,.42,1,22.5)
+            p(8.16+offset,10.24,4.74,.21,2.27,.24,4,22.5)
+        for r,z,c in ((1.31,5.67,1),(1.04,5.91,3),(.76,6.14,0),(.43,6.32,2)):
+            roundel(8+s*8.81,8.72,z,r,.29,c)
         p(8.9,8.5,3.6,2.75,2.9,3.9,6)
         p(8.9,8.5,5.55,1.7,1.9,.45,3)
         box(8+s*9.7,6.8,6.45,4.1,3.5,5.6,8,"Gauntlet","x",22.5)
@@ -999,9 +1020,10 @@ def neozeong():
         for dx,dy in ((-.95,.53),(0,.53),(.95,.53),(-.52,-.5),(.52,-.5)):
             x=8+s*(9.7+dx)
             y=5.45+dy
-            roundel(x,y,11,.53,2.8,2)
-            roundel(x,y,11.7,.54,.23,4)
-            nozzle(x,y,12.42,.51)
+            tube(x,y,11,.45,2.78,2)
+            tube(x,y,11.54,.49,.25,3)
+            tube(x,y,12.36,.46,.29,4)
+            tube(x,y,12.53,.32,.08,0)
         # Flared skirt with staggered armor panels.
         for i in range(14):
             t=i/13
@@ -1011,24 +1033,34 @@ def neozeong():
             p((w+1.7)/2,y,5,w-1.7,.41,1.2+1.45*t,9)
             p(w-.55,y,3.4,1.16,.41,4,8)
             p(2.33+t,y,5.71+.72*t,.13,.4,.09,6)
-        p(5.2,2.93,6.36,2.17,.48,.16,5)
-        p(5.2,2.93,6.48,1.86,.26,.11,6)
+        p(4.53,5.02,6.44,2.84,4.35,.31,7,13)
+        p(4.53,5.12,6.63,2.55,4.11,.23,8,13)
+        p(3.25,5.33,6.78,.12,3.79,.1,10,13)
+        p(6.52,4.67,5.96,.84,4.76,.5,7,24)
+        p(5.2,2.93,6.81,2.17,.48,.16,5)
+        p(5.2,2.93,6.93,1.86,.26,.11,6)
         p(2.8,2.6,6.4,.84,.75,.15,3)
         # Splayed long tanks, one white identification band per side.
-        for i in range(23):
-            t=i/22
-            x=4.34+3.72*t
-            y=2.05-i*.733
-            r=2.65-.28*t-.35*max(0,(t-.92)/.08)
-            c=5 if 16<=i<=17 else 7 if i in (4,12,21) else 8
-            for j in range(3):
-                angle=j*pi/6
-                p(x,y,0,2*r*cos(angle),.743,2*r*sin(angle+pi/12),c)
-            p(x+.84,y,r*.928,.47,.739,.18,5 if c==5 else 9)
-        for y,r,c in ((-14.29,2.15,6),(-14.55,2.03,2),(-14.78,1.83,1)):
-            tube(8+8.1*s,y,0,r,.28,c,"Caps","y")
-        p(7.6,-12.3,2.38,.47,3.55,.25,6)
-        p(7.6,-12.7,2.55,.22,2.24,.12,3)
+        # Continuous tilted sections keep stripes perpendicular to tank axes.
+        def tank(t,z,w,h,d,c):
+            p(4.25+t*sin(pi/15),2.5-t*cos(pi/15),z,w,h,d,c,12)
+        for start,end,r,c in (
+            (0,2,2.36,7),(2,2.38,2.59,6),(2.38,6,2.54,8),
+            (6,6.12,2.55,7),(6.12,12.2,2.54,8),(12.2,13.55,2.54,5),
+            (13.55,16.3,2.54,8),(16.3,16.69,2.36,6),
+            (16.69,17,2.14,2),(17,17.34,1.87,0),(17.34,17.59,1.54,3)):
+            for k in range(5):
+                shade = (7,8,8,9,8)[k] if c==8 else c
+                tank((start+end)/2,0,2*r*cos(k*pi/10),end-start,
+                     2*r*sin((k+1)*pi/10),shade)
+                # Only the outermost cap faces can be seen at equal-radius joints.
+                faces = parts[-1]["faces"]
+                if start in (6.12,12.2,13.55):
+                    faces.pop("up")
+                if end in (6,12.2,13.55):
+                    faces.pop("down")
+        tank(14.83,2.56,.52,3.51,.21,6)
+        tank(14.85,2.71,.19,2.32,.13,3)
         for y in (6,12):
             for z,r,c in ((-4,2,2),(-4.4,1.7,0),(-4.7,1.2,6)):
                 roundel(8+3*s,y,z,r,.5,c)
