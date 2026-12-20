@@ -713,6 +713,8 @@ vsbr:
 
 # 月光蝶。クールダウンは発動時から。粒子数を0にしても翼は表示されます。
 moonlight:
+  # true で周囲・真下のモブもダメージ対象に含める
+  include-mobs: false
   duration-ticks: 200
   cooldown-ticks: 600
   span: 18

@@ -17,6 +17,7 @@ final class Moonlight {
     private final int duration, pulse, particles;
     private final double radius, damage, hover;
     private final float scale;
+    private final boolean includeMobs;
 
     Moonlight(FileConfiguration cfg, long now) {
         start = now;
@@ -24,6 +25,7 @@ final class Moonlight {
         pulse = Math.clamp(cfg.getInt("moonlight.pulse-ticks",20),10,1200);
         particles = Math.clamp(cfg.getInt("moonlight.particles-per-tick",8),0,48);
         radius = Math.clamp(cfg.getDouble("moonlight.radius",6),0,20);
+        includeMobs = cfg.getBoolean("moonlight.include-mobs", false);
         damage = DamageSettings.read(cfg,"moonlight.damage",2);
         hover = Math.clamp(cfg.getDouble("moonlight.hover-height",1.2),0,3);
         scale = (float)Math.clamp(cfg.getDouble("moonlight.span",18),2,32)/2;
@@ -90,6 +92,7 @@ final class Moonlight {
                     feet.getX()+radius,feet.getY()+radius,feet.getZ()+radius);
             for (Entity entity:world.getNearbyEntities(area,target)) {
                 if (!(entity instanceof LivingEntity living)) continue;
+                if (!(living instanceof Player) && !(includeMobs && living instanceof Mob)) continue;
                 Location point = living.getLocation();
                 double dx = point.getX()-feet.getX(), dz = point.getZ()-feet.getZ();
                 if (dx*dx+dz*dz > radius*radius) continue;
