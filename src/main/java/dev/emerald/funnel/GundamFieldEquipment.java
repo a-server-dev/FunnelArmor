@@ -437,7 +437,7 @@ final class GundamFieldEquipment implements Listener {
                 || (kind != Kind.WAVERIDER && kind != Kind.DENDROBIUM && kind != Kind.NEO_ZEONG) || !mounts.driving(player, kind.mount())
                 || mounts.ramming(player)) return;
         if (kind==Kind.NEO_ZEONG) {
-            if (mounts.fingerReady(player,Bukkit.getCurrentTick(),true)) fireFinger(player);
+            mounts.triggerFingers(player);
         } else fireMountedSecondary(player, kind, Bukkit.getCurrentTick());
     }
 
@@ -467,8 +467,7 @@ final class GundamFieldEquipment implements Listener {
         var rng = java.util.concurrent.ThreadLocalRandom.current();
         int index = rng.nextInt(5);
         double dx = index<3 ? (index-1)*.95 : (index==3 ? -.52 : .52);
-        double x = 8+(rng.nextBoolean() ? 1 : -1)*(9.7+dx);
-        Location tip = mounts.weaponPort(player,x,5.45+(index<3 ? .53 : -.5),12.9);
+        Location tip = mounts.fingerTip(player,rng.nextInt(2),dx,index<3 ? .53 : -.5);
         ShotSound.RIFLE.play(tip,1.23f);
         fireMountedShot(player,tip,mountNumber("neozeong.arm-range",42,1,256),
                 mountDamage("neozeong.arm-damage",3),Color.fromRGB(255,105,160),true,
@@ -641,7 +640,7 @@ final class GundamFieldEquipment implements Listener {
                 continue;
             }
             mounts.tick(player);
-            if (mounts.fingerReady(player,now,false) && drivingControl(player)==Kind.NEO_ZEONG) fireFinger(player);
+            if (mounts.fingerReady(player,now) && drivingControl(player)==Kind.NEO_ZEONG) fireFinger(player);
             Kind kind = held(player);
             if (kind == Kind.CROSSBONE) {
                 if (!brandOffhand.equipped(player)) brandOffhand.equip(player);

@@ -74,7 +74,9 @@ final class GroundHoverMounts {
         int ramTicks;
         int weapon;
         long fieldUntil, nextFlash;
-        long nextFinger, burstEnd;
+        final NeoArmMotion motion = new NeoArmMotion();
+        ItemDisplay[] arms;
+        final long[] recoil = {-100,-100};
         Location safeGround;
         Vector drift = new Vector();
         double turnRate;
@@ -143,6 +145,7 @@ final class GroundHoverMounts {
         ArmorStand rear = null;
         Interaction rearBoarding = null;
         ItemDisplay hull = null;
+        ItemDisplay[] arms = kind == Kind.NEO_ZEONG ? new ItemDisplay[2] : null;
         try {
             if (seat.collidesAt(seat.getLocation())) {
                 seat.remove();
@@ -162,26 +165,22 @@ final class GroundHoverMounts {
                     d.getPersistentDataContainer().set(marker, PersistentDataType.BYTE, (byte) 1);
                 });
             }
-            ItemStack item = new ItemStack(Material.PAPER);
-            var meta = item.getItemMeta();
-            meta.setItemModel(new NamespacedKey("funnel", kind.model));
-            item.setItemMeta(meta);
-            hull = ground.getWorld().spawn(ground.clone().add(0, number(kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".hover-height",kind.hoverHeight,0,8) + number("common.descent-height",3.8,0,256), 0), ItemDisplay.class, display -> {
-                display.setItemStack(item);
-                if (kind == Kind.NEO_ZEONG) display.setViewRange(2f);
-                display.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
-                display.setTeleportDuration(2);
-                display.setInterpolationDuration(1);
-                display.setPersistent(false);
-                display.getPersistentDataContainer().set(marker, PersistentDataType.BYTE, (byte) 1);
-            });
-            rides.put(owner, new Ride(seat, hull, kind, rear, rearBoarding, Bukkit.getCurrentTick(), ground, origin.getYaw()));
+            Location spawn = ground.clone().add(0, number(kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".hover-height",kind.hoverHeight,0,8) + number("common.descent-height",3.8,0,256), 0);
+            hull = spawnDisplay(spawn,kind,arms == null ? kind.model : "neozeong_torso");
+            if (arms != null) {
+                arms[0] = spawnDisplay(spawn,kind,"neozeong_arm_l");
+                arms[1] = spawnDisplay(spawn,kind,"neozeong_arm_r");
+            }
+            Ride ride = new Ride(seat, hull, kind, rear, rearBoarding, Bukkit.getCurrentTick(), ground, origin.getYaw());
+            ride.arms = arms;
+            rides.put(owner,ride);
             ground.getWorld().playSound(ground, Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, .55f, .7f);
         } catch (RuntimeException error) {
             seat.remove();
             if (rear != null) rear.remove();
             if (rearBoarding != null) rearBoarding.remove();
             if (hull != null) hull.remove();
+            if (arms != null) for (ItemDisplay arm : arms) if (arm != null) arm.remove();
             throw error;
         }
     }
@@ -299,13 +298,65 @@ final class GroundHoverMounts {
         }
     }
 
-    boolean fingerReady(Player player, long now, boolean trigger) {
-        if (!driving(player,Kind.NEO_ZEONG)) return false;
+    private ItemDisplay spawnDisplay(Location at, Kind kind, String model) {
+        ItemStack item = new ItemStack(Material.PAPER);
+        var meta = item.getItemMeta();
+        meta.setItemModel(new NamespacedKey("funnel", model));
+        item.setItemMeta(meta);
+        return at.getWorld().spawn(at, ItemDisplay.class, display -> {
+            display.setItemStack(item);
+            if (kind == Kind.NEO_ZEONG) display.setViewRange(2f);
+            display.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
+            display.setTeleportDuration(2);
+            display.setInterpolationDuration(1);
+            display.setPersistent(false);
+            display.getPersistentDataContainer().set(marker, PersistentDataType.BYTE, (byte) 1);
+        });
+    }
+
+    void triggerFingers(Player player) {
+        if (!driving(player,Kind.NEO_ZEONG)) return;
         Ride ride = rides.get(player.getUniqueId());
-        if (trigger) ride.burstEnd = now + integer("neozeong.burst-ticks",9,1,40);
-        if (now>=ride.burstEnd || now<ride.nextFinger) return false;
-        ride.nextFinger = now + integer("neozeong.finger-interval-ticks",3,1,40);
-        return true;
+        if (ride.motion.trigger(Bukkit.getCurrentTick(), integer("neozeong.arm-windup-ticks",3,0,40),
+                integer("neozeong.arm-extend-ticks",8,1,60), integer("neozeong.arm-return-ticks",14,1,80),
+                integer("neozeong.burst-ticks",9,1,40))) {
+            player.getWorld().playSound(player.getLocation(),Sound.BLOCK_PISTON_EXTEND,.68f,.57f);
+        }
+    }
+
+    boolean fingerReady(Player player,long now) {
+        return driving(player,Kind.NEO_ZEONG) && rides.get(player.getUniqueId()).motion.fire(
+                now,integer("neozeong.finger-interval-ticks",3,1,40));
+    }
+
+    // Model-space shoulder pivot. Rotate before applying the independent height scale.
+    private record ArmPose(Quaternionf rotation, Vector3f offset) {
+        Vector3f point(float x,float y,float z) {
+            return rotation.transform(new Vector3f(x-8,y-8,z-8)).add(offset).add(8,8,8);
+        }
+    }
+
+    private static ArmPose pose(Ride ride,int index,long now,float pitch) {
+        double reach = ride.motion.amount(now);
+        double kick = Math.max(0,1-(now-ride.recoil[index])/3.0);
+        double idle = Math.sin((now-ride.summoned)*.085+index*1.6)*(1-Math.abs(reach));
+        float angle = (float)Math.toRadians((-18+Math.clamp(pitch*.25,-10,10))*reach + idle*.85 - kick*2);
+        Quaternionf rotation = new Quaternionf().rotateX(angle);
+        Vector3f pivot = new Vector3f(0,5.5f,-5);
+        Vector3f offset = new Vector3f(pivot).sub(rotation.transform(new Vector3f(pivot)));
+        offset.z += (float)(reach*.55-kick*.64);
+        return new ArmPose(rotation,offset);
+    }
+
+    Location fingerTip(Player player,int index,double dx,double dy) {
+        Ride ride = rides.get(player.getUniqueId());
+        long now = Bukkit.getCurrentTick();
+        ArmPose pose = pose(ride,index,now,player.getLocation().getPitch());
+        Vector3f tip = pose.point((float)(8+(index==0 ? -1 : 1)*(9.7+dx)),(float)(5.45+dy),12.65f);
+        ride.recoil[index] = now;
+        Location at = hullPoint(ride,tip.x,tip.y,tip.z);
+        at.getWorld().spawnParticle(Particle.FLASH,at,1,0,0,0,0,org.bukkit.Color.fromRGB(255,105,160));
+        return at;
     }
 
     void board(Player player, Kind kind) {
@@ -447,6 +498,7 @@ final class GroundHoverMounts {
         if (ride == null) return;
         long age = Bukkit.getCurrentTick() - ride.summoned;
         if (!ride.seat.isValid() || !ride.hull.isValid()
+                || (ride.arms != null && (!ride.arms[0].isValid() || !ride.arms[1].isValid()))
                 || (ride.rear != null && (!ride.rear.isValid() || !ride.rearBoarding.isValid()))
                 || player.getWorld() != ride.seat.getWorld()
                 || (ride.ridden && !ride.seat.equals(player.getVehicle()))
@@ -518,6 +570,17 @@ final class GroundHoverMounts {
         ride.hull.setTransformation(new Transformation(new Vector3f(),
                 new Quaternionf(), new Vector3f((float)number(ride.kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".model-scale",ride.kind.scale,0.1,8), (float)number(ride.kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".model-height-scale",ride.kind.heightScale,0.1,8),
                         (float)number(ride.kind.name().toLowerCase(java.util.Locale.ROOT).replace("_","")+".model-scale",ride.kind.scale,0.1,8)), new Quaternionf()));
+        if (ride.arms != null) {
+            Vector3f scale = ride.hull.getTransformation().getScale();
+            for (int i=0;i<ride.arms.length;i++) {
+                ItemDisplay arm = ride.arms[i];
+                ArmPose pose = pose(ride,i,Bukkit.getCurrentTick(),player.getLocation().getPitch());
+                arm.teleport(visible);
+                arm.setTransformation(new Transformation(new Vector3f(pose.offset).mul(scale).div(16f),
+                        new Quaternionf(),scale,pose.rotation));
+                arm.setInterpolationDelay(0);
+            }
+        }
     }
 
     private static void exhaustCloud(Location location, Vector ahead) {
@@ -708,6 +771,7 @@ final class GroundHoverMounts {
         } finally {
             ride.seat.remove();
             ride.hull.remove();
+            if (ride.arms != null) for (ItemDisplay arm : ride.arms) arm.remove();
             if (ride.rear != null) {
                 ride.rear.eject();
                 ride.rear.remove();

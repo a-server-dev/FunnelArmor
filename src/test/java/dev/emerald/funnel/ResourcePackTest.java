@@ -60,7 +60,7 @@ class ResourcePackTest {
             "heavyarms_missile_hatch",
             "dendrobium_controller",
             "dendrobium_hull",
-            "neozeong_controller", "neozeong_hull",
+            "neozeong_controller", "neozeong_hull", "neozeong_torso", "neozeong_arm_l", "neozeong_arm_r",
             "fin_barrier_face",
             "waverider_hull",
             "waverider_controller",
@@ -481,7 +481,7 @@ class ResourcePackTest {
                 }
             }
             assertEquals(28, rifleEffects, "Four rifle sprites for each of seven hues");
-            assertEquals(85, checked - rifleEffects, "Includes the fin barrier and the Heavyarms missile models");
+            assertEquals(88, checked - rifleEffects, "Includes the fin barrier and the Heavyarms missile models");
             assertEquals(2, aerialAliases, "Generic Aerial controller and legacy bit aliases");
             assertEquals(27, aerialExports, "14 legacy models + 11 live bit-first pieces + idle and blocking v2 shields");
         }

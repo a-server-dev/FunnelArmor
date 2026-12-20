@@ -900,6 +900,7 @@ def neozeong():
         if i%6==0:
             box(8+18.86*cos(a),12+18.86*sin(a),-6.68,.81,.81,.27,14,"Shard","z",45,True)
 
+    arms = {}
     # Recessed collar, Sinanju helm and layered chest escutcheon.
     box(8,14.87,3.35,1.05,3,1.7,6)
     box(8,14.15,5,2.56,2,1.54,6)
@@ -1006,6 +1007,7 @@ def neozeong():
             for k in range(3):
                 p(x+.36+k*.63,5.6,-3,.51,1.65,.9,2)
         # Articulated upper arm and five closely grouped metal finger barrels.
+        arm_start = len(parts)
         p(7.7,11,2,3.25,5.8,3.4,1,22.5)
         for j in range(4):
             p(7.55+j*.32,11.9-j*.77,3.9,2.6,.64,.7,2,22.5)
@@ -1034,6 +1036,7 @@ def neozeong():
             tube(x,y,11.54,.49,.25,3)
             tube(x,y,12.36,.46,.29,4)
             tube(x,y,12.53,.32,.08,0)
+        arms["arm_l" if s < 0 else "arm_r"] = parts[arm_start:]
         # Flared skirt with staggered armor panels.
         for i in range(14):
             t=i/13
@@ -1093,6 +1096,15 @@ def neozeong():
                     e["faces"].pop(pos,None)
     parts = [e for e in parts if e["faces"]]
     save()
+    # Keep the complete hull for the inventory icon. Split at the shoulder for riding.
+    arm_ids = {id(e) for arm in arms.values() for e in arm}
+    arms["torso"] = [e for e in parts if id(e) not in arm_ids]
+    for suffix, mesh in arms.items():
+        key = "neozeong_" + suffix
+        geometry = dict(model, elements=[e for e in mesh if e["faces"]])
+        (file.parent / (key+".json")).write_text(json.dumps(geometry,separators=(",",":"))+"\n")
+        (assets / "items" / (key+".json")).write_text(json.dumps(
+            {"model":{"type":"minecraft:model","model":"funnel:item/"+key}})+"\n")
     # Pocket-size controller uses the same mesh, independent of the display scale.
     controller = "neozeong_controller"
     pose = dict(rotation=[12,165,0],scale=[.29]*3)

@@ -612,6 +612,10 @@ hover-mounts:
     cannon-range: 60
     cannon-damage: 9
     cannon-hit-radius: 0.38
+    # 指先射撃の予備動作・突き出し・戻し（tick）
+    arm-windup-ticks: 3
+    arm-extend-ticks: 8
+    arm-return-ticks: 14
     finger-interval-ticks: 3
     burst-ticks: 9
     shoulder-range: 54
