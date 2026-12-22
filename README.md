@@ -1492,6 +1492,7 @@ barrel aiming and 3rd-person alignment may still require tuning.
 ## EmeraldMain 連携（Paper）
 
 初回は従来どおり plugins にこの版を1個置き、EmeraldMain と一緒に起動します。
-同じ配布系列の更新版を plugins/EmeraldMain/modules/funnelarmor.jar に置き、/ememain update funnelarmor で交換します。
+今後は追加武器を含む main が正式版です。EmeraldMain の互換性判定のため、内部の variant は arsenal を維持します。旧通常版のホット更新テスト用 JAR からの移行時は、停止中に plugins 直下の JAR を入れ替えてください。
+更新版を plugins/EmeraldMain/modules/funnelarmor.jar に置き、/ememain update funnelarmor で交換します。
 搭乗中や Wiki 送信中は保留します。降車後に再実行してください。戦闘演出や一時的な状態はリセットされます。
 リソースパックのクライアントへの反映は別途必要です。EmeraldMain がない環境では単体起動します。
