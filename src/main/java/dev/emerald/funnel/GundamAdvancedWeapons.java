@@ -180,7 +180,7 @@ final class GundamAdvancedWeapons implements Listener {
         return DamageSettings.read(plugin.getConfig(),"advanced-weapons."+k+".damage",fallback);
     }
     void start(){
-        for(World w:Bukkit.getWorlds())for(ItemDisplay d:w.getEntitiesByClass(ItemDisplay.class))
+        for(World w:(FunnelArmorPlugin.hotStart ? java.util.List.<org.bukkit.World>of() : Bukkit.getWorlds()))for(ItemDisplay d:w.getEntitiesByClass(ItemDisplay.class))
             if(d.getPersistentDataContainer().has(marker,PersistentDataType.BYTE))d.remove();
         Bukkit.getPluginManager().registerEvents(this,plugin);
         Bukkit.getPluginManager().registerEvents(epyonOffhand,plugin);

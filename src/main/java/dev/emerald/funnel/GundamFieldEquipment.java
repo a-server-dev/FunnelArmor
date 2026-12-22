@@ -164,8 +164,10 @@ final class GundamFieldEquipment implements Listener {
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 1, 1);
     }
 
+    boolean occupied() { return mounts.occupied(); }
+
     void stop() {
-        task.cancel();
+        if (task != null) task.cancel();
         mounts.stop();
         for (Player player : Bukkit.getOnlinePlayers()) brandOffhand.recoverIfNeeded(player);
         states.values().forEach(State::dispose);

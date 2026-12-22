@@ -1,9 +1,9 @@
 name: FunnelArmor
 version: ${version}
-main: dev.emerald.funnel.FunnelArmorPlugin
+main: dev.emerald.funnel.PaperBridge
 api-version: '26.3'
 author: Emerald
-softdepend: [PlugWiki]
+softdepend: [PlugWiki, EmeraldMain]
 commands:
   funnel:
     description: Funnel and Gundam weapon systems

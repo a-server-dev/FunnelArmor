@@ -1488,3 +1488,10 @@ relationship, detailed model parts, pile state and stage transitions.
 **Caveat:** Model and behavior refinements are validated by source checks and
 Gradle CI, not by an in-game side-by-side reference screenshot; hand pose,
 barrel aiming and 3rd-person alignment may still require tuning.
+
+## EmeraldMain 連携（Paper）
+
+初回は従来どおり plugins にこの版を1個置き、EmeraldMain と一緒に起動します。
+同じ配布系列の更新版を plugins/EmeraldMain/modules/funnelarmor.jar に置き、/ememain update funnelarmor で交換します。
+搭乗中や Wiki 送信中は保留します。降車後に再実行してください。戦闘演出や一時的な状態はリセットされます。
+リソースパックのクライアントへの反映は別途必要です。EmeraldMain がない環境では単体起動します。

@@ -162,7 +162,7 @@ public final class PlugWikiClient implements AutoCloseable {
     private void publishResourcesNow() {
         Path jar;
         try {
-            jar = Path.of(plugin.getClass().getProtectionDomain().getCodeSource().getLocation().toURI());
+            jar = Path.of(PlugWikiClient.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         } catch (URISyntaxException | RuntimeException e) {
             plugin.getLogger().log(Level.WARNING, "[PlugWiki] jar の場所が分からないので wiki/ を送れません", e);
             return;
@@ -198,14 +198,18 @@ public final class PlugWikiClient implements AutoCloseable {
         if (isAvailable()) plugin.getLogger().info("[PlugWiki] " + root + " に " + pages + " ページ・画像 " + files + " 枚を送りました");
     }
 
+    private final java.util.concurrent.atomic.AtomicInteger pending = new java.util.concurrent.atomic.AtomicInteger();
+    public boolean idle() { return pending.get() == 0; }
+
     private void submit(Runnable task) {
         if (worker.isShutdown()) return;
+        pending.incrementAndGet();
         worker.execute(() -> {
             try {
                 task.run();
             } catch (RuntimeException e) {
                 plugin.getLogger().log(Level.WARNING, "[PlugWiki] Wiki への書き込みに失敗しました: " + e.getMessage(), e);
-            }
+            } finally { pending.decrementAndGet(); }
         });
     }
 

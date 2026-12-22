@@ -82,7 +82,7 @@ final class GnSwordIICombat implements Listener {
     }
 
     void start() {
-        for (World world : Bukkit.getWorlds()) {
+        for (World world : (FunnelArmorPlugin.hotStart ? java.util.List.<org.bukkit.World>of() : Bukkit.getWorlds())) {
             for (ItemDisplay display : world.getEntitiesByClass(ItemDisplay.class)) {
                 if (display.getPersistentDataContainer().has(dualVisualMarker, PersistentDataType.BYTE))
                     display.remove();
