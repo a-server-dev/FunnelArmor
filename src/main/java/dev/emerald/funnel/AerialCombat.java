@@ -60,7 +60,7 @@ import java.util.concurrent.ThreadLocalRandom;
  */
 final class AerialCombat implements Listener {
     private static final int BITS = 11;
-    private final FunnelArmorPlugin plugin;
+    private final org.bukkit.plugin.java.JavaPlugin plugin;
     private final NamespacedKey controllerKey;
     private final NamespacedKey formKey;
     private final NamespacedKey displayKey;
@@ -94,7 +94,7 @@ final class AerialCombat implements Listener {
         BarrierDurability.State health = new BarrierDurability.State(0, 0);
     }
 
-    AerialCombat(FunnelArmorPlugin plugin, NamespacedKey displayKey) {
+    AerialCombat(org.bukkit.plugin.java.JavaPlugin plugin, NamespacedKey displayKey) {
         this.plugin = plugin;
         this.displayKey = displayKey;
         this.controllerKey = new NamespacedKey(plugin, "aerial_controller");

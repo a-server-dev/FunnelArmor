@@ -153,7 +153,7 @@ final class BrauBroWaistCannons implements Listener {
     void start() {
         // Unload stale visual entities after server reloads, including cable
         // BlockDisplays (the previous implementation only removed ItemDisplays).
-        for (World world : Bukkit.getWorlds()) {
+        for (World world : (FunnelArmorPlugin.hotStart ? java.util.List.<org.bukkit.World>of() : Bukkit.getWorlds())) {
             for (Entity entity : world.getEntities()) {
                 if ((entity instanceof ItemDisplay || entity instanceof BlockDisplay)
                     && entity.getPersistentDataContainer()

@@ -87,7 +87,7 @@ final class GundamMotionWeapons implements Listener {
     private double number(String k,String path,double fallback,double max){double d=plugin.getConfig().getDouble("motion-weapons."+k+"."+path,fallback);return Double.isFinite(d)?Math.max(0,Math.min(max,d)):fallback;}
     private boolean enabled(String k){return plugin.getConfig().getBoolean("motion-weapons."+k+".enabled",true);}
     void start(){
-        for(World w:Bukkit.getWorlds())for(ItemDisplay d:w.getEntitiesByClass(ItemDisplay.class))if(d.getPersistentDataContainer().has(marker,PersistentDataType.BYTE))d.remove();
+        for(World w:(FunnelArmorPlugin.hotStart ? java.util.List.<org.bukkit.World>of() : Bukkit.getWorlds()))for(ItemDisplay d:w.getEntitiesByClass(ItemDisplay.class))if(d.getPersistentDataContainer().has(marker,PersistentDataType.BYTE))d.remove();
         Bukkit.getPluginManager().registerEvents(hammerShield,plugin);
         Bukkit.getPluginManager().registerEvents(this,plugin);task=Bukkit.getScheduler().runTaskTimer(plugin,this::tick,1,1);
     }

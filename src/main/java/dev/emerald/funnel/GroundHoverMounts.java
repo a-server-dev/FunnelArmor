@@ -58,6 +58,8 @@ final class GroundHoverMounts {
     private final JavaPlugin plugin;
     private final NamespacedKey marker;
     private final NamespacedKey ramLockout;
+    boolean occupied() { return !rides.isEmpty(); }
+
     private final Map<UUID, Ride> rides = new HashMap<>();
 
     private static final class Ride {
@@ -92,7 +94,7 @@ final class GroundHoverMounts {
         this.plugin = plugin;
         marker = new NamespacedKey(plugin, "wave_rider");
         ramLockout = new NamespacedKey(plugin, "wave_rider_ram_lockout");
-        for (var world : Bukkit.getWorlds()) {
+        for (var world : (FunnelArmorPlugin.hotStart ? java.util.List.<org.bukkit.World>of() : Bukkit.getWorlds())) {
             for (var entity : world.getEntitiesByClasses(ItemDisplay.class, ArmorStand.class, Boat.class, Interaction.class)) {
                 if (entity.getPersistentDataContainer().has(marker, PersistentDataType.BYTE))
                     entity.remove();

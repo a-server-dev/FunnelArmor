@@ -68,7 +68,24 @@ import java.util.HashSet;
 import java.util.HashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
-public final class FunnelArmorPlugin extends JavaPlugin implements Listener, CommandExecutor, TabCompleter {
+public final class FunnelArmorPlugin implements Listener, CommandExecutor, TabCompleter {
+    private final JavaPlugin owner;
+    static boolean hotStart;
+
+    public FunnelArmorPlugin(JavaPlugin owner, boolean hot) {
+        this.owner = owner;
+        hotStart = hot;
+    }
+
+    public boolean readyToSwap() {
+        return (wiki == null || wiki.idle()) && !fieldEquipment.occupied();
+    }
+
+    private org.bukkit.configuration.file.FileConfiguration getConfig() { return owner.getConfig(); }
+
+    private InputStream getResource(String name) {
+        return getClass().getResourceAsStream("/" + name);
+    }
     private NamespacedKey itemKey;
     private NamespacedKey displayKey;
     private NamespacedKey variantKey;
@@ -144,13 +161,13 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
             if(stream==null)return;
             defaults.load(new java.io.InputStreamReader(stream,java.nio.charset.StandardCharsets.UTF_8));
         }catch(java.io.IOException|org.bukkit.configuration.InvalidConfigurationException ex){
-            getLogger().log(java.util.logging.Level.WARNING,"Cannot load Japanese configuration comments",ex);
+            owner.getLogger().log(java.util.logging.Level.WARNING,"Cannot load Japanese configuration comments",ex);
             return;
         }
         config.options().parseComments(true);
         config.options().setHeader(defaults.options().getHeader());
         mergeConfigEntries(config, defaults);
-        saveConfig();
+        owner.saveConfig();
     }
 
     static void mergeConfigEntries(ConfigurationSection current,
@@ -173,71 +190,78 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
         }
     }
 
-    @Override public void onEnable() {
-        saveDefaultConfig();
+    public void onEnable() {
+        owner.saveDefaultConfig();
         // One-time migration of the previous Hammer default; preserve subsequent edits.
         if(!getConfig().getBoolean("migration.hammer-one-second",false)){
             if(getConfig().getInt("motion-weapons.hammer.cooldown-ticks",80)==80)
                 getConfig().set("motion-weapons.hammer.cooldown-ticks",20);
             getConfig().set("migration.hammer-one-second",true);
-            saveConfig();
+            owner.saveConfig();
         }
-        DamageSettings.upgradeOnce(this);
+        DamageSettings.upgradeOnce(owner);
         mergeJapaneseConfigComments();
-        itemKey = new NamespacedKey(this, "funnel_weapon");
-        displayKey = new NamespacedKey(this, "funnel_drone_display");
-        variantKey = new NamespacedKey(this, "funnel_variant");
-        formationKey = new NamespacedKey(this, "funnel_formation");
-        finFormationKey = new NamespacedKey(this, "fin_funnel_formation");
+        itemKey = new NamespacedKey(owner, "funnel_weapon");
+        displayKey = new NamespacedKey(owner, "funnel_drone_display");
+        variantKey = new NamespacedKey(owner, "funnel_variant");
+        formationKey = new NamespacedKey(owner, "funnel_formation");
+        finFormationKey = new NamespacedKey(owner, "fin_funnel_formation");
         try {
-            Path folder = getDataFolder().toPath();
+            Path folder = owner.getDataFolder().toPath();
             Files.createDirectories(folder);
             packPath = folder.resolve("FunnelArmor-pack.zip");
             try (InputStream stream = getResource("funnel-pack.zip")) {
                 if (stream == null) throw new IOException("Bundled funnel-pack.zip not found");
-                Files.copy(stream, packPath, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                packBytes = stream.readAllBytes();
+                Path temp = Files.createTempFile(folder, "pack-", ".tmp");
+                try {
+                    Files.write(temp, packBytes);
+                    Files.move(temp, packPath, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                            java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+                } finally { Files.deleteIfExists(temp); }
             }
-            packBytes = Files.readAllBytes(packPath);
+
             sha1 = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(packBytes));
             startHttp();
         } catch (Exception ex) {
-            getLogger().severe("Resource pack initialization failed: " + ex.getMessage());
+            if (hotStart) throw new IllegalStateException("Resource pack initialization failed", ex);
+            owner.getLogger().severe("Resource pack initialization failed: " + ex.getMessage());
         }
-        Bukkit.getPluginManager().registerEvents(this, this);
-        cleanupOrphans();
-        aerialCombat = new AerialCombat(this, displayKey);
+        Bukkit.getPluginManager().registerEvents(this, owner);
+        if (!hotStart) cleanupOrphans();
+        aerialCombat = new AerialCombat(owner, displayKey);
         aerialCombat.start();
-        twinBusterCombat = new TwinBusterCombat(this);
+        twinBusterCombat = new TwinBusterCombat(owner);
         twinBusterCombat.start();
-        gnSwordCombat = new GnSwordCombat(this);
+        gnSwordCombat = new GnSwordCombat(owner);
         gnSwordCombat.start();
-        gnSwordIICombat = new GnSwordIICombat(this);
+        gnSwordIICombat = new GnSwordIICombat(owner);
         gnSwordIICombat.start();
-        meleeCombat = new GundamMeleeCombat(this);
+        meleeCombat = new GundamMeleeCombat(owner);
         meleeCombat.start();
-        brauBroWaistCannons = new BrauBroWaistCannons(this);
+        brauBroWaistCannons = new BrauBroWaistCannons(owner);
         brauBroWaistCannons.start();
-        heavyWeapons = new GundamHeavyWeapons(this);
+        heavyWeapons = new GundamHeavyWeapons(owner);
         heavyWeapons.start();
-        advancedWeapons = new GundamAdvancedWeapons(this);
+        advancedWeapons = new GundamAdvancedWeapons(owner);
         advancedWeapons.start();
-        fieldEquipment = new GundamFieldEquipment(this);
+        fieldEquipment = new GundamFieldEquipment(owner);
         fieldEquipment.start();
-        motionWeapons=new GundamMotionWeapons(this);
+        motionWeapons=new GundamMotionWeapons(owner);
         motionWeapons.start();
-        Bukkit.getScheduler().runTaskTimer(this,WeaponCooldowns::refreshOnline,1L,5L);
-        Bukkit.getScheduler().runTaskTimer(this, this::updateDrones, 10L, Math.max(1L, getConfig().getLong("drones.update-ticks", 2L)));
-        Bukkit.getScheduler().runTaskTimer(this, this::updateShields, 1L, 1L);
+        Bukkit.getScheduler().runTaskTimer(owner,WeaponCooldowns::refreshOnline,1L,5L);
+        Bukkit.getScheduler().runTaskTimer(owner, this::updateDrones, 10L, Math.max(1L, getConfig().getLong("drones.update-ticks", 2L)));
+        Bukkit.getScheduler().runTaskTimer(owner, this::updateShields, 1L, 1L);
         // Refresh previously issued equipment when it is in a player's inventory.
-        Bukkit.getScheduler().runTaskTimer(this, () -> {
+        Bukkit.getScheduler().runTaskTimer(owner, () -> {
             for (Player player : Bukkit.getOnlinePlayers()) refreshControllerIcons(player);
         }, 20L, 40L);
-        if (getCommand("funnel") != null) {
-            getCommand("funnel").setExecutor(this);
-            getCommand("funnel").setTabCompleter(this);
+        if (owner.getCommand("funnel") != null) {
+            owner.getCommand("funnel").setExecutor(this);
+            owner.getCommand("funnel").setTabCompleter(this);
         }
         startWiki();
-        getLogger().info("FunnelArmor " + getPluginMeta().getVersion()
+        owner.getLogger().info("FunnelArmor " + owner.getPluginMeta().getVersion()
                 + " ready. Built-in resource pack SHA1: " + sha1);
     }
     private PlugWikiClient wiki;
@@ -246,11 +270,11 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
         String root = getConfig().getString("wiki-root", "FunnelArmor");
         if (root == null || root.isBlank()) return;
         try {
-            wiki = new PlugWikiClient(this, root);
+            wiki = new PlugWikiClient(owner, root);
             wiki.publishResources();
-            getServer().getScheduler().runTask(this, this::updateWiki);
+            owner.getServer().getScheduler().runTask(owner, this::updateWiki);
         } catch (RuntimeException ex) {
-            getLogger().warning("[PlugWiki] 掲載を開始できませんでした: " + ex.getMessage());
+            owner.getLogger().warning("[PlugWiki] 掲載を開始できませんでした: " + ex.getMessage());
         }
     }
 
@@ -266,11 +290,11 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
                 + "| 再使用間隔 | " + Math.max(1,cfg.getInt("beam.cooldown-ticks",12)) / 20.0 + " 秒 |\n"
                 + "| フィン先端の開き | " + FinTipAngleSetting.effective(cfg.get("fin-barrier.fin-tip-open-degrees")) + "° |\n");
         } catch (RuntimeException ex) {
-            getLogger().warning("[PlugWiki] 一覧を更新できませんでした: " + ex.getMessage());
+            owner.getLogger().warning("[PlugWiki] 一覧を更新できませんでした: " + ex.getMessage());
         }
     }
 
-    @Override public void onDisable() {
+    public void onDisable() {
         RifleLight.clear();
         if (wiki != null) { wiki.close(); wiki = null; }
         if (aerialCombat != null) aerialCombat.stop();
@@ -330,16 +354,16 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
                         exchange.getResponseHeaders().set("Content-Length", Integer.toString(packBytes.length));
                         exchange.sendResponseHeaders(200, -1);
                     } else {
-                        getLogger().info("Resource-pack download: " + exchange.getRemoteAddress() + " requested " + exchange.getRequestURI());
+                        owner.getLogger().info("Resource-pack download: " + exchange.getRemoteAddress() + " requested " + exchange.getRequestURI());
                         exchange.sendResponseHeaders(200, packBytes.length);
                         exchange.getResponseBody().write(packBytes);
                     }
                 } finally { exchange.close(); }
             });
             httpServer.start();
-            getLogger().info("Pack HTTP listening on " + bind + ":" + port + " (configured URL: " + publicUrl() + ")");
+            owner.getLogger().info("Pack HTTP listening on " + bind + ":" + port + " (configured URL: " + publicUrl() + ")");
         } catch (IOException ex) {
-            getLogger().warning("Cannot start pack HTTP server: " + ex.getMessage());
+            owner.getLogger().warning("Cannot start pack HTTP server: " + ex.getMessage());
             httpServer = null;
         }
     }
@@ -402,13 +426,13 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
             url = publicUrl(player);
         } catch (IllegalArgumentException ex) {
             player.sendMessage("§cリソースパックの公開URL設定が不正です: " + ex.getMessage());
-            getLogger().warning("Invalid resource-pack URL: " + ex.getMessage());
+            owner.getLogger().warning("Invalid resource-pack URL: " + ex.getMessage());
             return false;
         }
         player.setResourcePack(url, sha1, getConfig().getBoolean("pack.require", false),
                 Component.text("ファンネル用3Dモデルを表示するリソースパックです。"));
         // player.sendMessage("§bファンネルのパックを要求しました: §7" + url);
-        // getLogger().info("Requested resource pack for " + player.getName() + " from " + url);
+        // owner.getLogger().info("Requested resource pack for " + player.getName() + " from " + url);
         if (url.contains("127.0.0.1") && player.getAddress() != null
                 && !player.getAddress().getAddress().isLoopbackAddress()) {
             player.sendMessage("§e警告: URLが127.0.0.1です。別PCの場合は config.yml の pack.embedded-http.public-host にサーバーの到達可能なホスト名/IPを設定してください。");
@@ -454,7 +478,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
                 default -> null; // no migration for old prototype variant 2
             };
         } else if (meta.getPersistentDataContainer().has(
-                new NamespacedKey(this, "aerial_controller"), PersistentDataType.BYTE)) {
+                new NamespacedKey(owner, "aerial_controller"), PersistentDataType.BYTE)) {
             desired = "aerial_v2_bit_01";
         }
         if (desired == null) return false;
@@ -498,24 +522,24 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
                 : FormationMode.forVariant(variant, oldFormation).displayName();
             return controllerLore(variant, formation);
         }
-        if (data.has(new NamespacedKey(this, "aerial_controller"), PersistentDataType.BYTE))
+        if (data.has(new NamespacedKey(owner, "aerial_controller"), PersistentDataType.BYTE))
             return AerialCombat.lore(item.getType());
-        if (data.has(new NamespacedKey(this, "epyon_temporary_shield"), PersistentDataType.BYTE))
+        if (data.has(new NamespacedKey(owner, "epyon_temporary_shield"), PersistentDataType.BYTE))
             return EpyonOffhand.shieldLore();
-        if (data.has(new NamespacedKey(this, "twin_buster_weapon"), PersistentDataType.BYTE))
+        if (data.has(new NamespacedKey(owner, "twin_buster_weapon"), PersistentDataType.BYTE))
             return twinBusterCombat.lore(item);
-        if (data.has(new NamespacedKey(this, "gn_sword_v_weapon"), PersistentDataType.BYTE))
+        if (data.has(new NamespacedKey(owner, "gn_sword_v_weapon"), PersistentDataType.BYTE))
             return gnSwordCombat.lore(item);
-        if (data.has(new NamespacedKey(this, "gn_sword_ii_weapon"), PersistentDataType.BYTE))
+        if (data.has(new NamespacedKey(owner, "gn_sword_ii_weapon"), PersistentDataType.BYTE))
             return gnSwordIICombat.lore(item);
 
         String type = null;
-        if (data.has(new NamespacedKey(this, "beam_saber_weapon"), PersistentDataType.BYTE)) type = "saber";
-        else if (data.has(new NamespacedKey(this, "heat_hawk_weapon"), PersistentDataType.BYTE)) type = "hawk";
-        else if (data.has(new NamespacedKey(this, "brau_bro_controller"), PersistentDataType.BYTE)) type = "brau";
+        if (data.has(new NamespacedKey(owner, "beam_saber_weapon"), PersistentDataType.BYTE)) type = "saber";
+        else if (data.has(new NamespacedKey(owner, "heat_hawk_weapon"), PersistentDataType.BYTE)) type = "hawk";
+        else if (data.has(new NamespacedKey(owner, "brau_bro_controller"), PersistentDataType.BYTE)) type = "brau";
         else {
             for (String key : List.of("heavy_weapon_type", "advanced_weapon", "motion_weapon", "field_equipment")) {
-                type = data.get(new NamespacedKey(this, key), PersistentDataType.STRING);
+                type = data.get(new NamespacedKey(owner, key), PersistentDataType.STRING);
                 if (type != null) break;
             }
         }
@@ -723,7 +747,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
             } catch (RuntimeException ex) {
                 for (ItemDisplay d : created) if (d.isValid()) d.remove();
                 stopFinBarrier(id);
-                getLogger().warning("Fin barrier display failed: " + ex.getMessage());
+                owner.getLogger().warning("Fin barrier display failed: " + ex.getMessage());
                 return;
             }
         }
@@ -784,7 +808,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
                 finGlassDisplays.put(id, current);
             } catch (RuntimeException ex) {
                 for (ItemDisplay panel : current) if (panel.isValid()) panel.remove();
-                getLogger().warning("Cannot create fin-barrier faces: " + ex.getMessage());
+                owner.getLogger().warning("Cannot create fin-barrier faces: " + ex.getMessage());
                 return;
             }
         }
@@ -964,7 +988,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
             } catch (RuntimeException ex) {
                 for (ItemDisplay d : created) if (d.isValid()) d.remove();
                 stopShield(id);
-                getLogger().warning("Failed to spawn shield funnels: " + ex.getMessage());
+                owner.getLogger().warning("Failed to spawn shield funnels: " + ex.getMessage());
                 return;
             }
         }
@@ -1320,7 +1344,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
                     displays = spawnQubeleyAttackDisplays(player, target, state);
                     qubeleyAttackDisplays.put(id, displays);
                 } catch (RuntimeException ex) {
-                    getLogger().warning("Qubeley attack displays failed: " + ex.getMessage());
+                    owner.getLogger().warning("Qubeley attack displays failed: " + ex.getMessage());
                     finishQubeleyAttack(id);
                     continue;
                 }
@@ -1598,12 +1622,12 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
     }
     @EventHandler public void onPack(PlayerResourcePackStatusEvent e) {
         lastObservedPackStatus.put(e.getPlayer().getUniqueId(), e.getStatus().name());
-        // getLogger().info("Resource pack " + e.getPlayer().getName() + ": " + e.getStatus());
+        // owner.getLogger().info("Resource pack " + e.getPlayer().getName() + ": " + e.getStatus());
         switch (e.getStatus()) {
             case SUCCESSFULLY_LOADED -> { /* e.getPlayer().sendMessage("§a[FunnelArmor] リソースパックの適用に成功しました。"); */ }
             case FAILED_DOWNLOAD -> {
                 e.getPlayer().sendMessage("§c[FunnelArmor] リソースパックのダウンロードに失敗しました。/funnel status のURLとクライアントのlogs/latest.logを確認してください。");
-                getLogger().warning("Resource-pack download failed for " + e.getPlayer().getName()
+                owner.getLogger().warning("Resource-pack download failed for " + e.getPlayer().getName()
                         + ". Check public URL with /funnel status, and ask the player for client latest.log.");
             }
             case DECLINED -> e.getPlayer().sendMessage("§e[FunnelArmor] リソースパックが拒否されました。サーバー一覧のリソースパック設定を確認してください。");
@@ -1924,14 +1948,14 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
                     return true;
                 }
                 getConfig().set("fin-barrier.fin-tip-open-degrees", value);
-                saveConfig();
+                owner.saveConfig();
                 updateWiki();
                 sender.sendMessage("§aフィン先端角度を §f" + value
                         + "° §aに変更・保存しました（展開中のバリアにも反映）。");
             }
             case "reload" -> {
                 if (!FunnelCommandAccess.allowed(sender)) { sender.sendMessage("§c権限がありません。"); return true; }
-                reloadConfig(); updateWiki(); startHttp();
+                owner.reloadConfig(); updateWiki(); startHttp();
                 Object raw = getConfig().get("fin-barrier.fin-tip-open-degrees");
                 sender.sendMessage("§a設定を再読み込みしました。フィン先端角度: §f"
                         + FinTipAngleSetting.effective(raw) + "° §7(config: " + raw + ")");
@@ -1945,7 +1969,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
                     sender.sendMessage("§c/funnel diagnose はプレイヤーが実行してください。");
                     return true;
                 }
-                sender.sendMessage("§b[FunnelArmor診断] §f" + getPluginMeta().getVersion());
+                sender.sendMessage("§b[FunnelArmor診断] §f" + owner.getPluginMeta().getVersion());
                 for (EquipmentSlot hand : List.of(EquipmentSlot.HAND, EquipmentSlot.OFF_HAND)) {
                     ItemStack held = hand == EquipmentSlot.HAND
                             ? p.getInventory().getItemInMainHand()
@@ -1954,7 +1978,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
                     String model = meta != null ? String.valueOf(meta.getItemModel()) : "none";
                     boolean legacy = isWeapon(held);
                     boolean aerial = meta != null && meta.getPersistentDataContainer().has(
-                            new NamespacedKey(this, "aerial_controller"), PersistentDataType.BYTE);
+                            new NamespacedKey(owner, "aerial_controller"), PersistentDataType.BYTE);
                     sender.sendMessage("§7" + hand + " §f" + held.getType() +
                             " §7model=§f" + model +
                             " §7legacy=§f" + legacy + " §7aerial=§f" + aerial);
@@ -1967,7 +1991,7 @@ public final class FunnelArmorPlugin extends JavaPlugin implements Listener, Com
                 sender.sendMessage("§7Server pack SHA1: §f" + sha1);
             }
             case "status" -> {
-                sender.sendMessage("§bFunnelArmor version: §f" + getPluginMeta().getVersion());
+                sender.sendMessage("§bFunnelArmor version: §f" + owner.getPluginMeta().getVersion());
                 Object raw = getConfig().get("fin-barrier.fin-tip-open-degrees");
                 sender.sendMessage("§bFin tip angle: §f" + FinTipAngleSetting.effective(raw)
                         + "° §7(config: " + raw + ")");

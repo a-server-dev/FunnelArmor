@@ -218,7 +218,7 @@ final class GundamHeavyWeapons implements Listener {
     }
 
     void start() {
-        for(World world:Bukkit.getWorlds())
+        for(World world:(FunnelArmorPlugin.hotStart ? java.util.List.<org.bukkit.World>of() : Bukkit.getWorlds()))
             for(ItemDisplay d:world.getEntitiesByClass(ItemDisplay.class))
                 if(d.getPersistentDataContainer().has(markerKey,PersistentDataType.BYTE))
                     d.remove();

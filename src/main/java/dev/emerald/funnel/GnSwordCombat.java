@@ -90,7 +90,7 @@ final class GnSwordCombat implements Listener {
         meta.setUnbreakable(true);
         meta.setItemModel(new NamespacedKey("funnel", "gn_sword_bit"));
         bitItem.setItemMeta(meta);
-        for (World world : Bukkit.getWorlds()) {
+        for (World world : (FunnelArmorPlugin.hotStart ? java.util.List.<org.bukkit.World>of() : Bukkit.getWorlds())) {
             for (ItemDisplay display : world.getEntitiesByClass(ItemDisplay.class)) {
                 if (display.getPersistentDataContainer().has(bitMarker, PersistentDataType.BYTE))
                     display.remove();
